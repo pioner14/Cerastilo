@@ -196,6 +196,10 @@ class BaseApplicationFacade(ABC):
         """Get assignment data by ID."""
         return self.schedule.get_assignment(assignment_id)
 
+    def unsuitable_pairs(self, from_date) -> List[Dict[str, Any]]:
+        """Пары с напарником неподходящего пола с недели from_date (см. ScheduleService)."""
+        return self.schedule.unsuitable_pairs(from_date)
+
     def get_assignment_stats(self, start, end, group: str = "all") -> Dict[str, Any]:
         """Выступления за период для вкладки «Статистика»."""
         return self.schedule.get_assignment_stats(start, end, group)
@@ -758,7 +762,12 @@ class BaseApplicationFacade(ABC):
             next_month.update(assigned=summary["assigned"], total=summary["total"])
 
         return {
-            "todos": build_todos(board, today, next_month),
+            "todos": build_todos(
+                board,
+                today,
+                next_month,
+                bad_pairs=self.unsuitable_pairs(today - timedelta(days=6)),
+            ),
             "meeting": next_meeting(board, today),
             "board": board,
             "first_steps": first_steps(self._first_steps_counts()),

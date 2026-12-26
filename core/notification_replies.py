@@ -8,7 +8,7 @@
 """
 
 import re
-from typing import Iterable, List, NamedTuple, Optional
+from typing import Iterable, List, NamedTuple, Optional, Tuple
 from urllib.parse import quote
 
 from core.i18n import _
@@ -19,36 +19,71 @@ DECLINED = "declined"
 TAG_PREFIX = "NHJS-"
 _TAG_RE = re.compile(r"\[NHJS-(\d+)-([\d.]+)(?:-(OK|NO))?\]", re.IGNORECASE)
 
-# Слова в начале ответа, если человек ответил обычным «Ответить», без кнопки
+# Фразы обычного ответа без кнопки, в нормализованном виде.
 _YES_WORDS = (
     "подтверждаю",
     "да",
     "ок",
     "ok",
+    "okay",
     "хорошо",
+    "ладно",
     "буду",
+    "приду",
     "согласен",
     "согласна",
     "готов",
     "готова",
-    "i confirm",
-    "i can make it",
+    "конечно",
+    "постараюсь",
+    "смогу",
+    "договорились",
+    "принято",
     "yes",
+    "sure",
+    "confirm",
+    "i confirm",
+    "i will be there",
+    "i can make it",
+    "count me in",
+    "fine",
 )
 _NO_WORDS = (
-    "не смогу",
-    "нет",
     "не могу",
     "не получится",
-    "не буду",
-    "i can t make it",
-    "i cannot make it",
-    "i can not make it",
-    "i decline",
+    "нет",
+    "отказываюсь",
+    "к сожалению",
     "no",
+    "can t",
+    "cannot",
+    "can not",
+    "i decline",
+    "decline",
+    "unable",
+    "won t",
 )
-# Начинаются с «нет», но значат согласие: «Нет проблем, буду»
-_YES_PHRASES = ("нет проблем", "нет вопросов", "без проблем", "no problem", "no worries")
+_YES_PHRASES = (
+    "нет проблем",
+    "нет вопросов",
+    "без проблем",
+    "no problem",
+    "no worries",
+    "not a problem",
+)
+_YES_PATTERN = "|".join(_YES_WORDS)
+_RESPONSE_RE = re.compile(
+    rf"\b(?:(?P<phrase>{'|'.join(_YES_PHRASES)})"
+    rf"|(?P<no>не (?:{_YES_PATTERN})|{'|'.join(_NO_WORDS)})"
+    rf"|(?P<yes>{_YES_PATTERN}))\b"
+)
+_REPLY_BOUNDARY_RE = re.compile(
+    r"^(?:>|--$|on\s+.+\s+wrote\s*:$|le\s+.+\s+a écrit\s*:$"
+    r"|(?:.*\s+)?(?:написал(?:а|\(а\))?|пишет)\s*:$"
+    r"|-+\s*(?:original message|исходное сообщение)\s*-+$"
+    r"|отправлено с iphone\b|sent from my\b)",
+    re.IGNORECASE,
+)
 
 
 class Reply(NamedTuple):
@@ -85,12 +120,26 @@ def mailto_url(sender_email: str, subject: str, tag: str, response: str) -> str:
     return f"mailto:{sender_email}?subject={quote(reply_subject)}&body={quote(word)}"
 
 
-def _first_line(body: str) -> str:
+def _own_lines(body: str) -> List[str]:
+    lines = []
     for line in (body or "").splitlines():
         line = line.strip()
-        if line and not line.startswith(">"):
-            return line.lower()
-    return ""
+        if _REPLY_BOUNDARY_RE.match(line):
+            break
+        if line:
+            lines.append(line)
+            if len(lines) == 5:
+                break
+    return lines
+
+
+def _line_responses(line: str) -> set[str]:
+    normalized = line.lower().replace("ё", "е").replace("’", "'")
+    normalized = " ".join(re.sub(r"[^\w]|_", " ", normalized).split())
+    return {
+        DECLINED if match.lastgroup == "no" else CONFIRMED
+        for match in _RESPONSE_RE.finditer(normalized)
+    }
 
 
 def _response_from_text(subject: str, body: str) -> Optional[str]:
@@ -101,15 +150,15 @@ def _response_from_text(subject: str, body: str) -> Optional[str]:
         return DECLINED
     if lowered.startswith(("подтверждаю", "i confirm:", "i confirm ")):
         return CONFIRMED
-    first = re.sub(r"[^\w\s]", " ", _first_line(body)).strip()
-    first = re.sub(r"\s+", " ", first)
-    if any(first == w or first.startswith(w + " ") for w in _YES_PHRASES):
-        return CONFIRMED
-    if any(first == w or first.startswith(w + " ") for w in _NO_WORDS):
-        return DECLINED  # «не смогу» проверяем раньше «да»: «нет, не смогу»
-    if any(first == w or first.startswith(w + " ") for w in _YES_WORDS):
-        return CONFIRMED
-    return None
+    lines = _own_lines(body)
+    if not lines:
+        return None
+    responses = _line_responses(lines[0])
+    if len(responses) == 1:
+        return next(iter(responses))
+    for line in lines[1:]:
+        responses.update(_line_responses(line))
+    return next(iter(responses)) if len(responses) == 1 else None
 
 
 def parse_reply(subject: str, body: str = "") -> Optional[Reply]:
@@ -126,3 +175,37 @@ def parse_reply(subject: str, body: str = "") -> Optional[Reply]:
             return None
     week_ids = [int(w) for w in weeks.split(".") if w]
     return Reply(int(pid), week_ids, response)
+
+
+_REPLY_PREFIX_RE = re.compile(r"\s*(?:re|aw|fwd?|ответ|отв)\s*:", re.IGNORECASE)
+
+
+def reply_tag(subject: str) -> Optional[Tuple[int, List[int]]]:
+    """(участник, недели) из метки в теме или None."""
+    match = _TAG_RE.search(subject or "")
+    if not match:
+        return None
+    return int(match.group(1)), [int(w) for w in match.group(2).split(".") if w]
+
+
+def is_own_notification(subject: str, sender: str, own_address: str) -> bool:
+    """Само уведомление, а не ответ: письмо со своего адреса, метка без -OK/-NO
+    и тема без «Re:». Такие лежат во «Входящих», когда уведомление ушло себе."""
+    match = _TAG_RE.search(subject or "")
+    if not match or match.group(3) or not own_address:
+        return False
+    if normalize_email(sender) != normalize_email(own_address):
+        return False
+    return not _REPLY_PREFIX_RE.match(subject or "")
+
+
+def count_unclear(unclear_tags: Iterable[Tuple[int, List[int]]], replies: Iterable[Reply]) -> int:
+    """Непонятные письма, на которые нет понятного ответа того же участника
+    о тех же неделях («Спасибо, выздоравливай!» рядом с кнопкой «Подтверждаю»
+    не считается)."""
+    answered = [(r.participant_id, set(r.week_ids)) for r in replies]
+    return sum(
+        1
+        for pid, weeks in unclear_tags
+        if not any(pid == apid and set(weeks) <= aweeks for apid, aweeks in answered)
+    )

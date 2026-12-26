@@ -25,6 +25,7 @@ from ui.month_board_view import NOTICE_MARKS, NOTICE_TEXTS
 from core.i18n import _
 
 TODO_ICONS = {
+    "bad_pair": "⚠️",
     "declined": "❌",
     "empty": "📭",
     "not_notified": "✉️",
@@ -34,6 +35,7 @@ TODO_ICONS = {
 }
 # Подпись кнопки дела
 TODO_ACTIONS = {
+    "bad_pair": _("Исправить"),
     "declined": _("Найти замену"),
     "empty": _("Заполнить"),
     "not_notified": _("Уведомить"),
@@ -165,7 +167,11 @@ class LeaderDashboardView(QWidget):
             )
             line = QHBoxLayout(row)
             line.setContentsMargins(10, 6, 10, 6)
-            color = pal.text_error if todo["kind"] in ("declined", "empty") else pal.text_primary
+            color = (
+                pal.text_error
+                if todo["kind"] in ("bad_pair", "declined", "empty")
+                else pal.text_primary
+            )
             label = QLabel(
                 f'{TODO_ICONS.get(todo["kind"], "•")} '
                 f'<span style="color:{color}">{escape(todo["text"])}</span>'

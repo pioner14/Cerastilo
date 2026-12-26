@@ -55,7 +55,9 @@ def load_theme(theme: Theme) -> str:
         raise FileNotFoundError(f"Theme file not found: {theme_path}")
 
     with open(theme_path, "r", encoding="utf-8") as f:
-        return f.read()
+        # url() в QSS считается от рабочей папки, поэтому картинки темы — по абсолютному пути
+        styles_dir = os.path.dirname(theme_path).replace(os.sep, "/")
+        return f.read().replace("@STYLES@", styles_dir)
 
 
 def apply_theme(app, theme: Theme) -> bool:

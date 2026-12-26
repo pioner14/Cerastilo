@@ -19,35 +19,15 @@ from core.assignment_rules import (
     allowed_service_types,
     family_assistant_allowed,
     is_student_assignment,
+    pair_problem,
+    same_family,
     resolve_assignment_config,
 )
 from core.styles import palette
 from core.i18n import _
 
 
-def _same_family(p1: dict, p2: dict) -> bool:
-    """True если два участника принадлежат одной семье.
-
-    Дублирует логику AutoAssignmentService._same_family().
-    Используется при ручном выборе напарника в UI.
-
-    Правила:
-      - Если p1 — глава семьи (family_group_id is None): члены его семьи
-        имеют family_group_id == p1.id
-      - Если p1 — член семьи: другие в той же семье имеют тот же
-        family_group_id, ИЛИ голова семьи имеет id == p1.family_group_id
-    """
-    fid1 = p1.get("family_group_id")
-    fid2 = p2.get("family_group_id")
-    id1, id2 = p1["id"], p2["id"]
-
-    if fid1 is None and fid2 is None:
-        return False  # Оба — главы разных семей
-    if fid1 is None:
-        return fid2 == id1  # p1 — глава, p2 — член его семьи
-    if fid2 is None:
-        return fid1 == id2  # p2 — глава, p1 — член его семьи
-    return fid1 == fid2  # Оба — члены одной семьи
+_same_family = same_family  # имя импортируют тесты и ui.schedule_view
 
 
 # Цвета подсказок у кандидатов (из палитры темы): давно не выступал /
@@ -327,23 +307,41 @@ def by_rest(candidates: List[Dict]) -> List[Dict]:
     )
 
 
-def confirm_assignment(parent, facade, assignment_id, participant_id) -> bool:
-    """Спросить «Всё равно назначить?», если старейшину ставят на учебное задание.
+def confirm_assignment(parent, facade, assignment_id, participant_id, role="participant") -> bool:
+    """Спросить «Всё равно назначить?», если старейшину ставят на учебное задание
+    или напарник в паре оказывается неподходящего пола (например, сменили
+    основного участника, а прежний напарник остался).
     True — назначать (предупреждать не о чем или пользователь согласился)."""
     if not participant_id or not assignment_id:
         return True
     assignment = facade.get_assignment(assignment_id) or {}
     participant = facade.get_participant(participant_id) or {}
-    if not (
-        is_student_assignment(assignment) and participant.get("service_type") == ELDER_SERVICE_TYPE
-    ):
+    messages = []
+    if is_student_assignment(assignment) and participant.get("service_type") == ELDER_SERVICE_TYPE:
+        messages.append(
+            _(
+                "{v} — старейшина. Учебные задания старейшинам обычно не дают (допустимо в маленьких собраниях).",
+                v=participant.get("name", ""),
+            )
+        )
+    other_id = assignment.get("assistant_id" if role == "participant" else "participant_id")
+    other = (facade.get_participant(other_id) or {}) if other_id else {}
+    main, assistant = (participant, other) if role == "participant" else (other, participant)
+    problem = pair_problem(main, assistant, assignment.get("assignment_text"))
+    if problem:
+        messages.append(
+            _(
+                "{main} и {assistant}: {problem}.",
+                main=main.get("name", ""),
+                assistant=assistant.get("name", ""),
+                problem=problem,
+            )
+        )
+    if not messages:
         return True
     answer = QMessageBox.question(
         parent,
-        _("Старейшина на учебном задании"),
-        _(
-            "{v} — старейшина. Учебные задания старейшинам обычно не дают (допустимо в маленьких собраниях).\n\nВсё равно назначить?",
-            v=participant.get("name", ""),
-        ),
+        _("Проверьте назначение"),
+        "\n\n".join(messages) + "\n\n" + _("Всё равно назначить?"),
     )
     return answer == QMessageBox.StandardButton.Yes

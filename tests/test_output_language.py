@@ -124,7 +124,7 @@ def test_notification_output_language(assignment_db, monkeypatch, lang):
         assert message["Subject"] == "Ваши задания на встрече собрания [NHJS-1-1]"
         assert {kind: hashlib.sha256(value).hexdigest() for kind, value in payloads.items()} == {
             "text/plain": "5f4c264e49c656cc4e1b5677abc817a83a0f41cb14368c12188eea781c4eca8a",
-            "text/html": "27bb1bf05c0cac94d2cb3f503b1adb858ca82c24e5b0274ff32962756e069d70",
+            "text/html": "3e791e231b6647a1ebe5ff9ae4da78ac71105366009434bec2ec55d478cf1ffd",
             "text/calendar": "dc1c1e9f0d916dfe5f5c6f5ebe37697c584e7442eb791a143f2a1441af91f061",
         }
         return

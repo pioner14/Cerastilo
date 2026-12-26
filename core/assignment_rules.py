@@ -11,6 +11,7 @@ import re
 from types import SimpleNamespace
 from typing import Any, Callable, Optional
 
+from core.i18n import _
 from core.chairman_talk import (
     CHAIRMAN_TALK_NAME,
     CHAIRMAN_TALK_TYPE,
@@ -245,3 +246,30 @@ def family_assistant_allowed(assignment_text: Optional[str]) -> bool:
     """Можно ли взять в напарники члена семьи другого пола."""
     text = (assignment_text or "").lower()
     return not any(part in text for part in SAME_GENDER_ONLY_PARTS)
+
+
+def same_family(p1: dict, p2: dict) -> bool:
+    """Одна ли семья. Глава семьи — family_group_id None, члены семьи хранят
+    в family_group_id id главы."""
+    fid1, fid2 = p1.get("family_group_id"), p2.get("family_group_id")
+    if fid1 is None and fid2 is None:
+        return False  # оба — главы разных семей
+    if fid1 is None:
+        return fid2 == p1["id"]
+    if fid2 is None:
+        return fid1 == p2["id"]
+    return fid1 == fid2
+
+
+def pair_problem(
+    main: Optional[dict], assistant: Optional[dict], assignment_text: Optional[str]
+) -> Optional[str]:
+    """Почему напарник не подходит выступающему по полу (S-38, абз. 7–11).
+    None — подходит или пары нет. Нужны gender, id, family_group_id."""
+    if not main or not assistant or main.get("gender") == assistant.get("gender"):
+        return None
+    if not same_family(main, assistant):
+        return _("напарник другого пола")
+    if family_assistant_allowed(assignment_text):
+        return None
+    return _("в этом задании напарник только того же пола, даже из семьи")

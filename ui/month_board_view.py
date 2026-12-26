@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
 
 from core.month_board import month_problems
 from core.styles import palette, section_colors
+from core.assignment_rules import pair_problem
 from ui.candidates import (
     RECENT_WEEKS,
     RESTED_WEEKS,
@@ -804,7 +805,7 @@ class MonthBoardView(QWidget):
         """Назначить участника (None — очистить) в клетку и перерисовать доску."""
         assignment_id = self._assignment_id_at(row, col)
         if assignment_id is None or not confirm_assignment(
-            self, self.facade, assignment_id, participant_id
+            self, self.facade, assignment_id, participant_id, role
         ):
             return
         if remember:
@@ -1080,6 +1081,32 @@ class MonthBoardView(QWidget):
         self.btn_swap.setText(_("⇄ Поменять местами"))
         self.swap_hint.hide()
 
+    def _pair_problems_after_swap(self, a1, role1, id1, a2, role2, id2) -> List[str]:
+        """Пары, где после обмена напарник не подходит выступающему по полу."""
+        after = {a1: {}, a2: {}}
+        after[a1][role1] = id2
+        after[a2][role2] = id1
+        result = []
+        for assignment_id, changes in after.items():
+            assignment = self.facade.get_assignment(assignment_id) or {}
+            main_id = changes.get("participant", assignment.get("participant_id"))
+            assistant_id = changes.get("assistant", assignment.get("assistant_id"))
+            if not main_id or not assistant_id:
+                continue
+            main = self.facade.get_participant(main_id) or {}
+            assistant = self.facade.get_participant(assistant_id) or {}
+            problem = pair_problem(main, assistant, assignment.get("assignment_text"))
+            if problem:
+                result.append(
+                    _(
+                        "{main} и {assistant}: {problem}.",
+                        main=main.get("name", ""),
+                        assistant=assistant.get("name", ""),
+                        problem=problem,
+                    )
+                )
+        return result
+
     def _on_cell_clicked(self, row: int, col: int) -> None:
         if self._swap_from and (row, col) != self._swap_from[:2]:
             self.swap_with(row, col)
@@ -1116,6 +1143,7 @@ class MonthBoardView(QWidget):
                         label=label,
                     )
                 )
+        problems += self._pair_problems_after_swap(a1, role1, first["id"], a2, role, second["id"])
         question = _("Поменять местами {a} и {b}?", a=first["short"], b=second["short"])
         if problems:
             question += "\n\n" + "\n".join(problems) + "\n\n" + _("Всё равно поменять?")

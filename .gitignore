@@ -147,3 +147,4 @@ update_check.json
 *.keystore
 *.p12
 cerastilo-signing/
+*.apk.idsig

@@ -7,6 +7,24 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.2.2] — 2026-12-26
+
+### Улучшено / Improved
+
+- «Проверить ответы» понимает больше ответов без кнопки: слова согласия и отказа ищутся в первых строках письма, а не только в первом слове («Да, конечно, постараюсь», «Здравствуйте! Буду», «К сожалению, не смогу», «Sure, I’ll be there»). Цитата старого письма и подпись не учитываются, письма только в HTML тоже читаются. «Непонятно» — только если в ответе нет ни согласия, ни отказа или есть и то и другое.
+- “Check replies” understands more plain replies: agree and decline words are found anywhere in the first lines, not only as the first word (“Sure, I’ll be there”, “Sorry, I can’t make it”). Quoted text and signatures are ignored, HTML-only replies are read too. A reply is “unclear” only when it has neither or both.
+- В письме с заданием над кнопками теперь сказано, что нажать: «нажмите зелёную кнопку „Подтверждаю“ или красную „Не смогу“».
+- The assignment email now says which button to press: “click the green ‘I confirm’ button or the red ‘I can't make it’ button”.
+- «Проверить ответы» больше не считает «непонятными» копии уведомлений, отправленных самому себе, и письма вроде «Спасибо!», если тот же человек уже нажал кнопку.
+- “Check replies” no longer counts copies of notifications sent to yourself, or a “Thanks!” email from someone who already pressed a button, as unclear.
+- Если напарник другого пола, при замене и обмене местами появляется предупреждение, а на «Сегодня» — список таких пар.
+- A warning appears when replacing or swapping creates a mixed-gender pair, and “Today” lists such pairs.
+
+### Исправлено / Fixed
+
+- Тёмная тема: стрелки ▲▼ у минут пунктов и стрелки выпадающих списков видны (раньше сливались с фоном или были квадратиками), у включённой галочки есть отметка, подписи без лишних рамок, оглавление «Настроек» не обрезается. Светлая тема тоже стала аккуратнее.
+- Dark theme: the ▲▼ arrows next to item minutes and the drop-down arrows are visible (they used to blend into the background or show as squares), checked boxes show a tick, labels have no stray frames, and the Settings contents list is no longer cut off. The light theme is tidier too.
+
 ## [0.2.1] — 2026-11-24
 
 ### Добавлено / Added

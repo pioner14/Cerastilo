@@ -45,7 +45,17 @@ from core.models import (
     Week,
     utc_now,
 )
-from core.notification_replies import CONFIRMED, DECLINED, Reply, make_tag, mailto_url, parse_reply
+from core.notification_replies import (
+    CONFIRMED,
+    DECLINED,
+    Reply,
+    count_unclear,
+    is_own_notification,
+    mailto_url,
+    make_tag,
+    parse_reply,
+    reply_tag,
+)
 from core.week_layout import (
     apply_circuit_overseer_week,
     assignment_label,
@@ -441,7 +451,7 @@ def _confirm_buttons_html(confirm_links: Optional[Tuple[str, str]]) -> str:
     )
     return f"""
   <div style="margin: 20px 0; text-align: center;">
-    <p style="margin-bottom: 8px;">{_('Пожалуйста, ответьте, сможете ли вы выполнить задание:')}</p>
+    <p style="margin-bottom: 8px;">{_('Пожалуйста, ответьте, сможете ли вы выполнить задание: нажмите зелёную кнопку «Подтверждаю» или красную «Не смогу».')}</p>
     <a href="{yes_url}" style="{button} background:#16a34a;">✅ {_('Подтверждаю')}</a>
     <a href="{no_url}" style="{button} background:#dc2626;">❌ {_('Не смогу')}</a>
     <p style="color:#777; font-size:12px;">{_('Откроется ответное письмо — просто отправьте его.')}</p>
@@ -740,12 +750,60 @@ def _utc_naive(dt: datetime) -> datetime:
 
 
 def _plain_body(msg) -> str:
-    """Текст письма (первая text/plain часть) — для ответа без кнопки."""
-    for part in msg.walk() if msg.is_multipart() else [msg]:
-        if part.get_content_type() == "text/plain":
+    """Текст ответа из text/plain или, если её нет, из text/html."""
+    import re
+    from html.parser import HTMLParser
+
+    class ReplyHTMLParser(HTMLParser):
+        def __init__(self) -> None:
+            super().__init__()
+            self.lines: List[str] = []
+            self.quoted = False
+            self.hidden = False
+
+        def handle_starttag(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> None:
+            if tag == "blockquote":
+                self.quoted = True
+            elif tag in ("script", "style", "head"):
+                self.hidden = True
+            elif tag == "br" and not (self.quoted or self.hidden):
+                self.lines.append("\n")
+
+        def handle_endtag(self, tag: str) -> None:
+            if tag in ("script", "style", "head"):
+                self.hidden = False
+            elif tag in ("p", "div") and not (self.quoted or self.hidden):
+                self.lines.append("\n")
+
+        def handle_data(self, data: str) -> None:
+            if not (self.quoted or self.hidden):
+                self.lines.append(re.sub(r"\s+", " ", data))
+
+    html_body = None
+    parts = [msg]
+    while parts:
+        part = parts.pop()
+        if part.get_content_disposition() == "attachment":
+            continue
+        if part.is_multipart():
+            parts.extend(reversed(part.get_payload()))
+            continue
+        content_type = part.get_content_type()
+        if content_type == "text/plain" or (content_type == "text/html" and html_body is None):
             payload = part.get_payload(decode=True) or b""
-            return payload.decode(part.get_content_charset() or "utf-8", errors="replace")
-    return ""
+            try:
+                body = payload.decode(part.get_content_charset() or "utf-8", errors="replace")
+            except LookupError:
+                body = payload.decode("utf-8", errors="replace")
+            if content_type == "text/plain":
+                return body
+            html_body = body
+    if html_body is None:
+        return ""
+    parser = ReplyHTMLParser()
+    parser.feed(html_body)
+    parser.close()
+    return "".join(parser.lines)
 
 
 class NotificationService:
@@ -959,7 +1017,7 @@ class NotificationService:
             ([(дата письма, Reply)], сколько писем с меткой разобрать не удалось)
         """
         since = _imap_date(datetime.now() - timedelta(days=days))
-        replies, unclear = [], 0
+        replies, unclear_tags = [], []
         imap = imaplib.IMAP4_SSL(
             self.imap_host, timeout=self.NETWORK_TIMEOUT, ssl_context=tls.create_default_context()
         )
@@ -975,15 +1033,19 @@ class NotificationService:
                     continue
                 msg = email.message_from_bytes(parts[0][1])
                 subject = str(make_header(decode_header(msg.get("Subject", ""))))
+                sender = email.utils.parseaddr(msg.get("From", ""))[1]
+                if is_own_notification(subject, sender, self.smtp_user):
+                    continue  # уведомление, отправленное себе, — не ответ
                 reply = parse_reply(subject, _plain_body(msg))
                 if reply is None:
-                    unclear += 1
+                    tag = reply_tag(subject)
+                    if tag:
+                        unclear_tags.append(tag)
                     continue
                 try:
                     when = _utc_naive(email.utils.parsedate_to_datetime(msg.get("Date")))
                 except (TypeError, ValueError):
                     when = utc_now()
-                sender = email.utils.parseaddr(msg.get("From", ""))[1]
                 replies.append((when, reply._replace(sender=sender)))
         finally:
             try:
@@ -991,7 +1053,7 @@ class NotificationService:
             except Exception:
                 pass
         replies.sort(key=lambda item: item[0])
-        return replies, unclear
+        return replies, count_unclear(unclear_tags, (r for _, r in replies))
 
     def preview_for_participant(
         self,

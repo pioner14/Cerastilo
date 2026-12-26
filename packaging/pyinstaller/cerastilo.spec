@@ -20,6 +20,7 @@ a = Analysis(
     binaries=[],
     datas=[
         (p("assets", "styles", "*.qss"), "assets/styles"),
+        (p("assets", "styles", "*.png"), "assets/styles"),
         (p("assets", "icon.png"), "assets"),
         (p("assets", "icon-256.png"), "assets"),
         (p("assets", "favicon-32.png"), "assets"),

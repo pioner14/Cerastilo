@@ -508,6 +508,62 @@ class ScheduleService:
                 "assistant_id": a.assistant_id,
             }
 
+    def unsuitable_pairs(self, from_date) -> List[Dict[str, Any]]:
+        """Назначенные пары с недели from_date и дальше, где напарник не подходит
+        выступающему по полу (S-38, абз. 7–11). Ловит назначения, сделанные до
+        смены правил или вручную: [{"week_id", "start_date", "assignment_id",
+        "text", "main", "assistant", "problem"}] по дате."""
+        from sqlalchemy import or_
+
+        from core.assignment_rules import pair_problem
+        from core.models import AssignmentStatus, Week
+        from core.month_board import NO_MEETING_EVENTS
+
+        with self.db.get_session() as session:
+            people = {
+                p.id: {
+                    "id": p.id,
+                    "name": p.name,
+                    "gender": p.gender,
+                    "family_group_id": p.family_group_id,
+                }
+                for p in session.query(Participant).all()
+            }
+            rows = (
+                session.query(Assignment, Week.start_date)
+                .join(Week, Week.id == Assignment.week_id)
+                .filter(
+                    Week.start_date >= from_date,
+                    Assignment.participant_id.isnot(None),
+                    Assignment.assistant_id.isnot(None),
+                    or_(
+                        Assignment.status.is_(None),
+                        Assignment.status != AssignmentStatus.DISABLED.value,
+                    ),
+                    # недели без встречи (конгресс и т. п.) доска не показывает
+                    or_(Week.special_event.is_(None), Week.special_event.notin_(NO_MEETING_EVENTS)),
+                )
+                .order_by(Week.start_date, Assignment.id)
+                .all()
+            )
+            result = []
+            for a, start in rows:
+                main, assistant = people.get(a.participant_id), people.get(a.assistant_id)
+                problem = pair_problem(main, assistant, a.assignment_text)
+                if problem:
+                    result.append(
+                        {
+                            "week_id": a.week_id,
+                            "start_date": start,
+                            "assignment_id": a.id,
+                            "text": a.assignment_text,
+                            "main": main["name"],
+                            "assistant": assistant["name"],
+                            "problem": problem,
+                        }
+                    )
+            return result
+
     def get_assignment_stats(self, start, end, group: str = "all"):
         """Выступления за период для вкладки «Статистика» (см. core/statistics)."""
         from core.statistics import assignment_stats

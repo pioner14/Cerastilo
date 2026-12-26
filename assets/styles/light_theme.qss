@@ -137,10 +137,9 @@ QComboBox::drop-down {
 }
 
 QComboBox::down-arrow {
-    image: none;
-    border-left: 4px solid transparent;
-    border-right: 4px solid transparent;
-    border-top: 5px solid #2e2630;
+    image: url(@STYLES@/arrow-down-light.png);
+    width: 10px;
+    height: 6px;
     margin-right: 8px;
 }
 
@@ -175,6 +174,7 @@ QCheckBox::indicator {
 }
 
 QCheckBox::indicator:checked {
+    image: url(@STYLES@/check-white.png);
     background-color: #8a6446;
     border-color: #8a6446;
 }
@@ -422,6 +422,19 @@ QSpinBox::down-button, QDoubleSpinBox::down-button {
 QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
 QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover {
     background-color: #ebe2d4;
+}
+
+/* Свои стрелки: стандартные чёрные сливаются с тёмным фоном кнопок */
+QAbstractSpinBox::up-arrow {
+    image: url(@STYLES@/arrow-up-light.png);
+    width: 8px;
+    height: 5px;
+}
+
+QAbstractSpinBox::down-arrow {
+    image: url(@STYLES@/arrow-down-light.png);
+    width: 8px;
+    height: 5px;
 }
 
 /* === MENU BAR === */
@@ -725,6 +738,12 @@ QFrame {
     background-color: #faf6ef;
     border: 1px solid #e4d9c9;
     border-radius: 5px;
+}
+
+/* QLabel — тоже QFrame: без рамки и фона общего правила выше */
+QLabel {
+    border: none;
+    background-color: transparent;
 }
 
 QFrame#info_frame {

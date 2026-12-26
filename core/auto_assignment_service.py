@@ -25,7 +25,7 @@ from core.models import (
     Setting,
     Week,
 )
-from core.assignment_rules import family_assistant_allowed, resolve_assignment_config
+from core.assignment_rules import family_assistant_allowed, resolve_assignment_config, same_family
 from core.chairman_talk import (
     counted_assignment,
     is_chairman_talk,
@@ -836,24 +836,8 @@ class AutoAssignmentService:
 
     @staticmethod
     def _same_family(p1: dict, p2: dict) -> bool:
-        """True if two participants belong to the same family group.
-
-        Family membership rules:
-          - If p1 is the head (family_group_id is None): members have family_group_id == p1.id
-          - If p1 is a member: others in the same family share the same family_group_id,
-            OR the head has id == p1.family_group_id
-        """
-        fid1 = p1.get("family_group_id")
-        fid2 = p2.get("family_group_id")
-        id1, id2 = p1["id"], p2["id"]
-
-        if fid1 is None and fid2 is None:
-            return False  # Оба — главы разных семей
-        if fid1 is None:
-            return fid2 == id1  # p1 — глава, p2 — член его семьи
-        if fid2 is None:
-            return fid1 == id2  # p2 — глава, p1 — член его семьи
-        return fid1 == fid2  # Оба — члены одной семьи
+        """True if two participants belong to the same family group."""
+        return same_family(p1, p2)
 
     def _assign_assistant(
         self,

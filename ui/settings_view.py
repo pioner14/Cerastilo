@@ -36,7 +36,7 @@ from core.i18n import _, tr
 from core.notification_service import meeting_day_display
 from core.version import APP_VERSION
 from core.workers import TaskWorker
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 
 if TYPE_CHECKING:
@@ -71,7 +71,7 @@ class SettingsView(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         self.section_nav = QListWidget()
         self.section_nav.setObjectName("settingsSections")
-        self.section_nav.setMaximumWidth(220)
+        self.section_nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.section_nav.setFrameShape(QFrame.Shape.NoFrame)
         self.section_nav.currentRowChanged.connect(self._go_to_section)
         outer.addWidget(self.section_nav)
@@ -635,6 +635,8 @@ class SettingsView(QWidget):
             if isinstance(widget, QGroupBox):
                 self._sections.append(widget)
                 self.section_nav.addItem(widget.title())
+        # ширина по самому длинному пункту, чтобы «Синхронизация ПК ↔ планшет» не обрезалась
+        self.section_nav.setFixedWidth(self.section_nav.sizeHintForColumn(0) + 24)
 
     def show_workbooks(self) -> None:
         """Перейти к разделу «📚 Рабочие тетради»."""

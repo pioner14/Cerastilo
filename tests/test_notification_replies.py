@@ -1,11 +1,15 @@
 """Ответы на уведомления: метка в теме, кнопки mailto, разбор ответа и запись в базу."""
 
 from datetime import datetime
+from email.message import EmailMessage
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from urllib.parse import unquote
 
+import pytest
+
 from core.notification_replies import CONFIRMED, DECLINED, Reply, make_tag, mailto_url, parse_reply
+from core.notification_service import _plain_body
 
 
 def test_tag_and_button_reply_round_trip():
@@ -170,3 +174,86 @@ def test_imap_host_follows_smtp_host():
     assert imap("smtp.office365.com") == "outlook.office365.com"
     assert imap("mail.example.org") == "mail.example.org"  # общий сервер
     assert imap("") == "imap.gmail.com"
+
+
+# Ответ без кнопки: слова в любом месте первых строк, цитата и подпись отброшены
+SUBJECT = "Re: Задания [NHJS-5-7]"
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("Да, конечно, постараюсь", CONFIRMED),
+        ("Здравствуйте!\nДа, буду", CONFIRMED),
+        ("Спасибо, буду", CONFIRMED),
+        ("Конечно, постараюсь", CONFIRMED),
+        ("Хорошо, спасибо!", CONFIRMED),
+        ("К сожалению, не смогу", DECLINED),
+        ("Не буду, уезжаю", DECLINED),
+        ("Sure, I’ll be there", CONFIRMED),
+        ("Sorry, I can’t make it", DECLINED),
+        ("Да, но не смогу", None),
+        ("", None),
+        ("Можно поменяться?", None),
+        ("Ок\n\nOn Mon, 3 Nov 2026 X wrote:\n> Не смогу", CONFIRMED),
+        ("Буду\n--\nИмя\nне могу", CONFIRMED),
+        ("Добрый день.\n12.11.2026 Брат написал:\n> не смогу", None),
+    ],
+)
+def test_parse_reply_from_body(body, expected):
+    reply = parse_reply(SUBJECT, body)
+    if expected is None:
+        assert reply is None
+    else:
+        assert reply is not None
+        assert reply.response == expected
+
+
+def test_plain_body_uses_html_without_quoted_decline():
+    msg = EmailMessage()
+    msg.set_content(
+        "<p>Да, буду</p><blockquote>Не смогу</blockquote>",
+        subtype="html",
+    )
+    body = _plain_body(msg)
+    assert "Не смогу" not in body
+    reply = parse_reply(SUBJECT, body)
+    assert reply is not None
+    assert reply.response == CONFIRMED
+
+
+def test_plain_body_prefers_plain_part():
+    msg = EmailMessage()
+    msg.set_content("Нет")
+    msg.add_alternative("<p>Да</p>", subtype="html")
+    body = _plain_body(msg)
+    reply = parse_reply(SUBJECT, body)
+    assert reply is not None
+    assert reply.response == DECLINED
+
+
+def test_buttons_explain_which_to_press():
+    from core.notification_service import _confirm_buttons_html
+
+    html = _confirm_buttons_html(("mailto:a@example.com?x", "mailto:a@example.com?y"))
+    assert "нажмите зелёную кнопку «Подтверждаю» или красную «Не смогу»" in html
+    assert "background:#16a34a" in html and "background:#dc2626" in html
+
+
+def test_own_notification_copy_is_not_a_reply():
+    from core.notification_replies import is_own_notification
+
+    own = "leader@gmail.com"
+    subject = "Ваши задания на встрече собрания [NHJS-8-66.67]"
+    assert is_own_notification(subject, "Leader@gmail.com", own)
+    assert not is_own_notification("Re: " + subject, own, own)  # ответ себе — разбираем
+    assert not is_own_notification(subject[:-1] + "-OK]", own, own)  # кнопка
+    assert not is_own_notification(subject, "brother@example.com", own)
+
+
+def test_unclear_not_counted_when_same_person_answered():
+    from core.notification_replies import count_unclear
+
+    replies = [Reply(51, [68], CONFIRMED)]
+    assert count_unclear([(51, [68])], replies) == 0  # «Спасибо!» + кнопка
+    assert count_unclear([(51, [69]), (52, [68])], replies) == 2

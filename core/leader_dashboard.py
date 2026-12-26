@@ -56,7 +56,11 @@ _plural = plural
 
 
 def build_todos(
-    board: Dict, today: date, next_month: Optional[Dict] = None, waiting_days: int = WAITING_DAYS
+    board: Dict,
+    today: date,
+    next_month: Optional[Dict] = None,
+    waiting_days: int = WAITING_DAYS,
+    bad_pairs: List[Dict] = (),
 ) -> List[Dict]:
     """Список дел по доске ближайших недель.
 
@@ -66,8 +70,27 @@ def build_todos(
     начинаются в ближайшие NOTIFY_AHEAD_DAYS дней.
     next_month — {"title", "week_ids", "assigned", "total"} или None,
     если в базе нет недель следующего месяца.
+    bad_pairs — facade.unsuitable_pairs(): пары с напарником неподходящего пола
+    на всех будущих неделях (не только ближайших) — первым делом.
     """
     todos = []
+    if bad_pairs:
+        n = len(bad_pairs)
+        weeks = list(dict.fromkeys(p["week_id"] for p in bad_pairs))
+        dates = list(dict.fromkeys(p["start_date"].strftime("%d.%m") for p in bad_pairs))
+        todos.append(
+            {
+                "kind": "bad_pair",
+                "text": _(
+                    "{n} {v} с напарником другого пола: {v2}",
+                    n=n,
+                    v=_plural(n, "пара", "пары", "пар"),
+                    v2=", ".join(dates),
+                ),
+                "week_ids": weeks,
+                "participant_ids": [],
+            }
+        )
 
     declined, declined_weeks = [], []
     not_notified, nn_weeks = [], []

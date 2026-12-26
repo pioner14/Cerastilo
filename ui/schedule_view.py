@@ -1186,7 +1186,7 @@ class ScheduleView(
         )
         if dialog.exec():
             selected_id = dialog.get_selected_id()
-            if not confirm_assignment(self, self.facade, assignment_id, selected_id):
+            if not confirm_assignment(self, self.facade, assignment_id, selected_id, role):
                 return
             self._record_undo_state()
             self.facade.assign_participant(assignment_id, selected_id, role)

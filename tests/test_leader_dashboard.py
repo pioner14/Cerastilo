@@ -143,6 +143,7 @@ def test_get_leader_dashboard_reads_upcoming_and_next_month():
         db=db,
         get_week_data=lambda wid: _week_data(db, wid),
         get_week_conflicts=lambda wid: [],
+        unsuitable_pairs=lambda from_date: [],
         get_weeks_tree=lambda: {
             "2026": {
                 "Октябрь": [{"id": 1, "title": "прошлая", "start_date": "2026-10-26"}],
