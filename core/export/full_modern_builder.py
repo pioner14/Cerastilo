@@ -70,7 +70,10 @@ class FullModernTableBuilder(BaseTableBuilder):
             return
 
         week = week_data["week"]
-        asses = week_data["assignments"]
+        from core.second_hall import split_halls
+
+        # Этот формат без второй колонки — копии второго зала скрываем
+        asses, _aux = split_halls(week_data["assignments"])
         settings = week_data["settings"]
 
         # === ЗАГОЛОВОК ===

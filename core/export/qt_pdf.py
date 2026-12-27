@@ -14,7 +14,9 @@ from core.export.compact_layout import (
     TIME_COL_CM,
     build_week_layout,
     name_column_cm,
+    second_hall_name_cm,
 )
+from core.i18n import _
 
 WEEKS_PER_PAGE = 2
 MARGIN_MM = 12.5  # как COMPACT_MODERN_MARGIN в DOCX
@@ -37,10 +39,25 @@ SPECIAL_BG = {
 QT_NAME_WIDEN = 1.1
 
 
+def sheet_second_hall(layouts: list) -> bool:
+    """Есть ли на листе неделя со вторым учебным залом (тогда 4 колонки)."""
+    return any(lay.get("second_hall") for lay in layouts)
+
+
 def column_percents(layouts: list) -> tuple:
-    """Ширины колонок листа в процентах, как в DOCX (compact_v2_builder.fit_columns)."""
+    """Ширины колонок листа в процентах, как в DOCX (compact_v2_builder.fit_columns).
+
+    С вторым залом две колонки имён делят место одной — возвращается 4 значения.
+    """
     name = min(name_column_cm(layouts) * QT_NAME_WIDEN, CONTENT_WIDTH_CM - TIME_COL_CM - 4)
     w_time = round(TIME_COL_CM / CONTENT_WIDTH_CM * 100)
+    if sheet_second_hall(layouts):
+        half = min(
+            second_hall_name_cm(layouts) * QT_NAME_WIDEN, (CONTENT_WIDTH_CM - TIME_COL_CM - 4) / 2
+        )
+        w_name = round(half / CONTENT_WIDTH_CM * 100)
+        w_text = 100 - w_time - 2 * w_name
+        return w_time, w_text, w_name, w_name
     w_name = round(name / CONTENT_WIDTH_CM * 100)
     return w_time, 100 - w_time - w_name, w_name
 
@@ -78,27 +95,51 @@ def week_html(layout: dict, cols: tuple = None) -> str:
         "</tr></table>",
         '<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse: collapse;">',
     ]
-    w_time, w_text, w_name = cols or column_percents([layout])
+    cols = cols or column_percents([layout])
+    second_hall = len(cols) == 4
+    if second_hall:
+        w_time, w_text, w_name1, w_name2 = cols
+    else:
+        w_time, w_text, w_name = cols
+    row_colspan = 4 if second_hall else 3
+    # Со вторым залом имена мельче: иначе две недели не помещаются на лист
+    name_pt = "10.5pt" if second_hall else "12pt"
+    text_pt = "10pt" if second_hall else "11pt"
+    if second_hall:
+        parts.append(
+            "<tr>"
+            f'<td width="{w_time}%"></td>'
+            f'<td width="{w_text}%"></td>'
+            f'<td width="{w_name1}%" style="{_CELL} font-size: 9pt; font-weight: bold;">{_esc(_("Главный зал"))}</td>'
+            f'<td width="{w_name2}%" style="{_CELL} font-size: 9pt; font-weight: bold;">{_esc(_("Доп. класс"))}</td>'
+            "</tr>"
+        )
     for row in layout["rows"]:
         if row["kind"] == "section":
             bg = SECTION_BG.get(row["section"], "#EEEEEE")
             parts.append(
                 f'<tr style="background-color: {bg};">'
                 f'<td width="{w_time}%" style="{_CELL}"></td>'
-                f'<td colspan="2" style="{_CELL} font-size: 10.5pt; font-weight: bold;">{_esc(row["text"])}</td>'
+                f'<td colspan="{row_colspan - 1}" style="{_CELL} font-size: 10.5pt; font-weight: bold;">{_esc(row["text"])}</td>'
                 "</tr>"
             )
         elif row["kind"] == "module":
             parts.append(
-                f'<tr><td colspan="3" align="center" style="{_CELL} font-style: italic;">'
+                f'<tr><td colspan="{row_colspan}" align="center" style="{_CELL} font-style: italic;">'
                 f'{_esc(row["text"])}</td></tr>'
             )
         else:
+            names = (
+                f'<td width="{w_name1}%" style="{_CELL} font-size: {name_pt}; font-weight: bold;">{_esc(row["person"])}</td>'
+                f'<td width="{w_name2}%" style="{_CELL} font-size: {name_pt}; font-weight: bold;">{_esc(row.get("person2", ""))}</td>'
+                if second_hall
+                else f'<td width="{w_name}%" style="{_CELL} font-size: 12pt; font-weight: bold;">{_esc(row["person"])}</td>'
+            )
             parts.append(
                 '<tr valign="middle">'
                 f'<td width="{w_time}%" style="{_CELL} font-size: 9pt; color: {COLOR_GRAY};">{_esc(row["time"])}</td>'
-                f'<td width="{w_text}%" style="{_CELL} font-size: 11pt;">{_esc(row["text"])}</td>'
-                f'<td width="{w_name}%" style="{_CELL} font-size: 12pt; font-weight: bold;">{_esc(row["person"])}</td>'
+                f'<td width="{w_text}%" style="{_CELL} font-size: {text_pt};">{_esc(row["text"])}</td>'
+                f"{names}"
                 "</tr>"
             )
     parts.append("</table>")

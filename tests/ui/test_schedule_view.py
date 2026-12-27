@@ -1357,8 +1357,14 @@ class TestScheduleViewHelpers:
         view._load_week_editor(1)
 
         assert view._conflicted_assignment_ids == {1}
-        assert view.assignment_table.item(0, 0).background().color().name() == get_palette(Theme.LIGHT).conflict_background
-        assert view.assignment_table.item(1, 0).background().color().name() != get_palette(Theme.LIGHT).conflict_background
+        assert (
+            view.assignment_table.item(0, 0).background().color().name()
+            == get_palette(Theme.LIGHT).conflict_background
+        )
+        assert (
+            view.assignment_table.item(1, 0).background().color().name()
+            != get_palette(Theme.LIGHT).conflict_background
+        )
 
     def test_duration_editor_saves_manual_change(self, mock_facade, qapp):
         view = ScheduleView(mock_facade)

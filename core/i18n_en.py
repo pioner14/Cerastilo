@@ -445,6 +445,15 @@ EN = {
     "Сестра": "Sister",
     "Синхронизация завершена. Приложение закроется — откройте его снова, чтобы увидеть объединённое расписание.": "Sync complete. The app will close — open it again to see the merged schedule.",
     "Синхронизация с ПК": "Sync with PC",
+    "На планшете старая версия Cerastilo, а на ПК включён второй учебный зал. Обновите программу на планшете.": (
+        "The tablet has an old version of Cerastilo, and the second study hall is enabled on the PC. Update the app on the tablet."
+    ),
+    "Обновите Cerastilo на ПК: на планшете включён второй учебный зал.": (
+        "Update Cerastilo on the PC: the second study hall is enabled on the tablet."
+    ),
+    "Во втором зале нет участников — отметьте зал в карточках возвещателей": (
+        "There are no participants for the second hall — mark the hall on the publishers’ cards"
+    ),
     "Синхронизация с планшетом": "Sync with tablet",
     "Синхронизация с планшетом завершена.": "Sync with tablet complete.",
     "Синхронизация успешно завершена!": "Sync completed successfully!",
@@ -931,4 +940,19 @@ EN = {
     "{n} {v} с напарником другого пола: {v2}": "{n} {v} with an assistant of the other gender: {v2}",
     "пара|пары|пар": ("pair", "pairs"),
     "Исправить": "Fix",
+    "Второй учебный зал": "Second study room",
+    "Добавить в расписание второй учебный зал: у каждого учебного задания появляется копия (номер вида «3-2»), а у участников — выбор зала.\nВо второй зал идут только учебные задания (чтение Библии и пункты служения).": "Add a second study room to the schedule: every student assignment gets a copy (numbered like “3-2”), and participants get a room choice.\nOnly student assignments (Bible reading and ministry items) go to the second room.",
+    "Советник второго зала:": "Second room counselor:",
+    "Зал:": "Room:",
+    "Главный": "Main",
+    "Второй": "Second",
+    "Оба": "Both",
+    "🏫 Зал 2": "🏫 Room 2",
+    "Второй учебный зал на этой неделе: включить или выключить": "Second study room this week: turn on or off",
+    "Зал 2 · Чтение Библии": "Room 2 · Bible reading",
+    "Зал 2 · Служение · {v}": "Room 2 · Ministry · {v}",
+    "Главный зал": "Main hall",
+    "Доп. класс": "Aux. class",
+    "Дополнительный класс": "Auxiliary classroom",
+    " — дополнительный класс": " — auxiliary classroom",
 }

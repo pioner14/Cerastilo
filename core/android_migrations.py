@@ -417,6 +417,16 @@ MIGRATIONS = [
             "ALTER TABLE assignments ADD COLUMN slip_given_at DATETIME",
         ],
     },
+    {
+        "revision": "021_second_hall",
+        "down_revision": "020_assignment_slip_given",
+        "description": "Second study hall: participant hall, assignment hall, week switch",
+        "sql": [
+            "ALTER TABLE participants ADD COLUMN hall_preference TEXT NOT NULL DEFAULT 'main'",
+            "ALTER TABLE assignments ADD COLUMN hall INTEGER NOT NULL DEFAULT 1",
+            "ALTER TABLE weeks ADD COLUMN second_hall BOOLEAN",
+        ],
+    },
 ]
 
 # Цепочка повторяет Alembic (migrations/versions). Новую миграцию на десктопе

@@ -69,6 +69,9 @@ REQUIRED_COLUMNS = (
     ("assignments", "updated_at", "DATETIME"),
     ("participants", "updated_at", "DATETIME"),
     ("assignments", "slip_given_at", "DATETIME"),
+    ("participants", "hall_preference", "TEXT NOT NULL DEFAULT 'main'"),
+    ("assignments", "hall", "INTEGER NOT NULL DEFAULT 1"),
+    ("weeks", "second_hall", "BOOLEAN"),
 )
 
 
@@ -336,6 +339,10 @@ class DatabaseManager:
                 week = session.get(Week, week_id)
                 if week:
                     week.special_event = event_type if event_type else None
+                    # Визит районного старейшины по умолчанию без второго зала
+                    from core.second_hall import sync_week
+
+                    sync_week(session, week)
                     session.commit()
                     return True
                 return False

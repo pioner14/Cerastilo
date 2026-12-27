@@ -11,6 +11,7 @@ from sqlalchemy import select, and_, or_
 
 from core.assignment_rules import needs_slip
 from core.export.filename import format_output_date, month_names
+from core.second_hall import original_number
 from core.i18n import _, language
 from core.models import Assignment, Week, Participant
 from docx import Document
@@ -123,8 +124,10 @@ class S89Exporter:
                 "week_title": title,
                 "start_date": start,
                 "assignment_text": a.assignment_text,
-                "assignment_number": str(a.assignment_number) if a.assignment_number else "",
-                "classroom": "main",  # По умолчанию главный зал. Если в БД есть поле, замените логику.
+                "assignment_number": (
+                    original_number(a.assignment_number) if a.assignment_number else ""
+                ),
+                "classroom": "aux1" if a.hall == 2 else "main",
             }
             data.append(item)
 

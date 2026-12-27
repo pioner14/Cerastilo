@@ -156,6 +156,9 @@ def save_weeks_to_db(session, weeks_data, epub_path=None):
             session, week_obj, epub_assignments, match_by_position=match_by_position
         )
         saved_assignments += new_count
+        from core.second_hall import sync_week
+
+        sync_week(session, week_obj)
 
     session.commit()
     logger.info(
@@ -196,8 +199,10 @@ def _sync_assignments(session, week_obj, epub_assignments, *, match_by_position=
     target_by_num = {t["assignment_number"]: t for t in target_assignments}
 
     # Активное задание имеет приоритет перед отключённым с тем же номером.
+    # Копии второго зала импорт не трогает — их сверяет core.second_hall.sync_week.
     current = sorted(
-        week_obj.assignments, key=lambda a: a.status != AssignmentStatus.DISABLED.value
+        [a for a in week_obj.assignments if (a.hall if a.hall is not None else 1) != 2],
+        key=lambda a: a.status != AssignmentStatus.DISABLED.value,
     )
     current_by_num = {a.assignment_number: a for a in current}
     current_by_position = {

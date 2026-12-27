@@ -118,7 +118,10 @@ class ExportService:
                     continue
 
                 week = data.get("week", {})
-                assignments = data.get("assignments", [])
+                # Главный зал — в разделах; копии второго зала — отдельным блоком
+                from core.second_hall import split_halls
+
+                assignments, aux_assignments = split_halls(data.get("assignments", []))
 
                 # Header
                 title = week.get("week_title", "").upper()
@@ -205,6 +208,22 @@ class ExportService:
                         p_name = a.get("participant_name") or "—"
                         a_name = a.get("assistant_name")
 
+                        line = f"{char} {text}: {p_name}"
+                        if a_name:
+                            line += _(" [Ассистент: {name}]", name=a_name)
+                        lines.append(line)
+                    lines.append("")
+
+                if aux_assignments:
+                    from core.week_layout import order_week_assignments
+
+                    aux_assignments = [a for _s, a in order_week_assignments(aux_assignments)]
+                    lines.append(_("Дополнительный класс"))
+                    for i, a in enumerate(aux_assignments):
+                        char = "├─" if i < len(aux_assignments) - 1 else "└─"
+                        text = assignment_label(a.get("assignment_text") or "")
+                        p_name = a.get("participant_name") or a.get("participant") or "—"
+                        a_name = a.get("assistant_name") or a.get("assistant")
                         line = f"{char} {text}: {p_name}"
                         if a_name:
                             line += _(" [Ассистент: {name}]", name=a_name)

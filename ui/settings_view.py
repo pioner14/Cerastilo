@@ -113,6 +113,30 @@ class SettingsView(QWidget):
         )
         group_layout.addRow(_("Перерыв для служебных помощников:"), self.ms_gap)
 
+        # Второй учебный зал (core/second_hall.py)
+        from core.second_hall import COUNSELOR_SETTING, SETTING_KEY
+
+        self._second_hall_setting_key = SETTING_KEY
+        self._aux_counselor_setting_key = COUNSELOR_SETTING
+        self._second_hall_initial = False
+
+        self.second_hall_check = QCheckBox(_("Второй учебный зал"))
+        self.second_hall_check.setToolTip(
+            _(
+                "Добавить в расписание второй учебный зал: у каждого учебного задания "
+                "появляется копия (номер вида «3-2»), а у участников — выбор зала.\n"
+                "Во второй зал идут только учебные задания (чтение Библии и пункты служения)."
+            )
+        )
+        self._meeting_form = group_layout
+        group_layout.addRow(self.second_hall_check)
+
+        self.aux_counselor_combo = QComboBox()
+        self.aux_counselor_label = QLabel(_("Советник второго зала:"))
+        group_layout.addRow(self.aux_counselor_label, self.aux_counselor_combo)
+        self.second_hall_check.toggled.connect(self._on_second_hall_toggled)
+        self._update_aux_counselor_visibility()
+
         group.setLayout(group_layout)
         self.layout.addWidget(group)
 
@@ -444,8 +468,43 @@ class SettingsView(QWidget):
         ms_gap = self.facade.get_setting("ms_assignment_gap", "2")
         self.ms_gap.setCurrentIndex(int(ms_gap) - 1 if ms_gap.isdigit() else 1)
 
+        enabled = self.facade.get_setting(self._second_hall_setting_key, "0") == "1"
+        self.second_hall_check.blockSignals(True)
+        self.second_hall_check.setChecked(enabled)
+        self.second_hall_check.blockSignals(False)
+        self._second_hall_initial = enabled
+        self._update_aux_counselor_visibility()
+
         self._load_role_settings()
         self._load_smtp_settings()
+
+    def _update_aux_counselor_visibility(self) -> None:
+        """Советник второго зала нужен, только когда галочка второго зала стоит."""
+        visible = self.second_hall_check.isChecked()
+        # setRowVisible, а не setVisible: скрытая строка QFormLayout не оставляет отступа
+        self._meeting_form.setRowVisible(
+            self.aux_counselor_combo, visible
+        )
+
+    def _on_second_hall_toggled(self, _checked: bool) -> None:
+        self._update_aux_counselor_visibility()
+
+    def _fill_elder_combo(self, combo: QComboBox, key: str, elders) -> None:
+        """Заполнить список старейшин и выбрать значение настройки key."""
+        current = str(self.facade.get_setting(key, "") or "")
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItem(_("— не выбран —"), "")
+        for p in elders:
+            combo.addItem(p.get("name") or "", str(p["id"]))
+        index = combo.findData(current)
+        if current and index < 0:
+            # выбранный брат больше не старейшина или удалён — оставим видимым
+            person = self.facade.get_participant(int(current)) if current.isdigit() else None
+            combo.addItem((person or {}).get("name") or f"#{current}", current)
+            index = combo.count() - 1
+        combo.setCurrentIndex(max(index, 0))
+        combo.blockSignals(False)
 
     def _load_role_settings(self) -> None:
         """Списки «Обязанностей в собрании»: братья-старейшины, выбранный — по настройке."""
@@ -458,20 +517,8 @@ class SettingsView(QWidget):
             key=lambda p: p.get("name") or "",
         )
         for key, combo in self.role_combos.items():
-            current = str(self.facade.get_setting(key, "") or "")
-            combo.blockSignals(True)
-            combo.clear()
-            combo.addItem(_("— не выбран —"), "")
-            for p in elders:
-                combo.addItem(p.get("name") or "", str(p["id"]))
-            index = combo.findData(current)
-            if current and index < 0:
-                # выбранный брат больше не старейшина или удалён — оставим видимым
-                person = self.facade.get_participant(int(current)) if current.isdigit() else None
-                combo.addItem((person or {}).get("name") or f"#{current}", current)
-                index = combo.count() - 1
-            combo.setCurrentIndex(max(index, 0))
-            combo.blockSignals(False)
+            self._fill_elder_combo(combo, key, elders)
+        self._fill_elder_combo(self.aux_counselor_combo, self._aux_counselor_setting_key, elders)
 
     def _load_smtp_settings(self) -> None:
         """Загружает SMTP-настройки из фасада."""
@@ -492,6 +539,13 @@ class SettingsView(QWidget):
         self.facade.save_setting("ms_assignment_gap", str(self.ms_gap.currentIndex() + 1))
         for key, combo in self.role_combos.items():
             self.facade.save_setting(key, combo.currentData() or "")
+        self.facade.save_setting(
+            self._aux_counselor_setting_key, self.aux_counselor_combo.currentData() or ""
+        )
+        enabled = self.second_hall_check.isChecked()
+        if enabled != self._second_hall_initial:
+            self.facade.set_second_hall_enabled(enabled)
+            self._second_hall_initial = enabled
 
         QMessageBox.information(self, _("Успех"), _("Настройки успешно сохранены!"))
 

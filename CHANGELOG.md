@@ -7,6 +7,22 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-27
+
+### Добавлено / Added
+
+- Второй учебный зал (дополнительный класс). Включается в «Настройках» → «Настройки собрания» галочкой «Второй учебный зал»; пока галочка выключена, программа работает как раньше. Во второй зал переносятся только учебные задания: чтение Библии и учебные пункты «Оттачиваем навыки служения». Обсуждения и речи остаются в главном зале.
+- Second study room (auxiliary class). Turn it on in Settings → Congregation settings with the “Second study room” checkbox; while it is off, nothing changes. Only student assignments go to the second classroom: the Bible reading and the student items of “Apply Yourself to the Field Ministry”. Discussions and talks stay in the main hall.
+- В карточке возвещателя — поле «Зал»: главный, второй или оба (по умолчанию главный). «Авто» учитывает его и не ставит одного человека в оба зала в одну неделю. Неделю можно отдельно включить или выключить кнопкой «🏫 Зал 2». В «Настройках» можно выбрать советника второго зала.
+- The publisher card has a “Room” field: main, second or both (main by default). Auto-assign respects it and never puts one person in both halls in the same week. A single week can be switched on or off with the “🏫 Room 2” button. A second-room counselor can be chosen in Settings.
+- Второй зал на бланке (PDF, печать, Word «две недели на лист») — колонкой «Доп. класс», на S-89 — с галочкой «В дополнительном классе 1», в письмах и календаре — с пометкой «дополнительный класс». В справке новый раздел 11.1.1.
+- The second classroom appears on the schedule sheet (PDF, printing, Word “two weeks per page”) as an “Aux. class” column, on S-89 with the “Auxiliary classroom 1” box ticked, and in emails and calendar files marked “auxiliary classroom”. New help section 11.1.1 “Second study hall”.
+
+### Важно / Important
+
+- Синхронизация: пока второй зал включён, ПК и планшет должны быть версии 0.3.0 — старая версия синхронизироваться откажется.
+- Sync: while the second study room is on, both the PC and the tablet must run 0.3.0 — an older version refuses to sync.
+
 ## [0.2.2] — 2026-12-26
 
 ### Улучшено / Improved

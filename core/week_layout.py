@@ -38,10 +38,16 @@ def apply_circuit_overseer_week(week: Dict, assignments: List[Dict]) -> Tuple[Li
     if week.get("special_event") != "circuit_overseer":
         return assignments, False
 
+    from core.second_hall import hall_of
+
     result = []
     cbs_replaced = False
     for a in assignments:
         atype = a.get("assignment_type")
+        # Копии второго зала не участвуют в замене пунктов главного зала
+        if hall_of(a) == 2:
+            result.append(a)
+            continue
         if atype == "cbs_reader":
             continue
         if atype == "cbs" or a.get("section") == "cbs":

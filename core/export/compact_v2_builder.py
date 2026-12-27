@@ -26,7 +26,9 @@ from core.export.compact_layout import (
     TIME_COL_CM,
     build_week_layout,
     name_column_cm,
+    second_hall_name_cm,
 )
+from core.i18n import _
 
 if TYPE_CHECKING:
     from docx.table import Table
@@ -61,14 +63,26 @@ class CompactV2TableBuilder(BaseTableBuilder):
 
     def fit_columns(self, weeks_data: list) -> None:
         """Ширины колонок для листа: колонка имён — по самому длинному имени
-        недель этого листа (обе недели листа выровнены одинаково)."""
+        недель этого листа (обе недели листа выровнены одинаково).
+        Если на листе есть второй зал — две колонки имён делят это место."""
         layouts = [build_week_layout(w) for w in weeks_data]
+        self._fitted_ids = {id(w) for w in weeks_data}
+        self._sheet_second_hall = any(lay.get("second_hall") for lay in layouts)
         name_cm = name_column_cm(layouts)
-        self.COL_WIDTHS = (
-            Cm(TIME_COL_CM),
-            Cm(CONTENT_WIDTH_CM - TIME_COL_CM - name_cm),
-            Cm(name_cm),
-        )
+        if self._sheet_second_hall:
+            half = second_hall_name_cm(layouts)
+            self.COL_WIDTHS = (
+                Cm(TIME_COL_CM),
+                Cm(CONTENT_WIDTH_CM - TIME_COL_CM - 2 * half),
+                Cm(half),
+                Cm(half),
+            )
+        else:
+            self.COL_WIDTHS = (
+                Cm(TIME_COL_CM),
+                Cm(CONTENT_WIDTH_CM - TIME_COL_CM - name_cm),
+                Cm(name_cm),
+            )
 
     def build(self, doc: Document, week_data: dict) -> None:
         """
@@ -85,6 +99,14 @@ class CompactV2TableBuilder(BaseTableBuilder):
         # Строки расписания — общие с PDF на Android (core/export/compact_layout.py)
         layout = build_week_layout(week_data)
         header = layout["header"]
+        if id(week_data) in getattr(self, "_fitted_ids", set()):
+            second_hall = bool(getattr(self, "_sheet_second_hall", False))
+        elif layout.get("second_hall"):
+            self.fit_columns([week_data])
+            second_hall = True
+        else:
+            second_hall = False
+            self.COL_WIDTHS = type(self).COL_WIDTHS
 
         # === ЗАГОЛОВОК НЕДЕЛИ (отдельная таблица) ===
         self._build_header_table(doc, header)
@@ -92,11 +114,15 @@ class CompactV2TableBuilder(BaseTableBuilder):
         # === ОСНОВНАЯ ТАБЛИЦА ===
         table = self._create_main_table(doc)
         line_sp = 0.95 if layout["dense"] else 1.0
+        if second_hall:
+            line_sp = 0.85  # строка шапки залов и переносы пар — плотнее, чтобы влезли две недели
         section_colors = {
             SECTION_TREASURES: self.COLOR_TREASURES,
             SECTION_MINISTRY: self.COLOR_MINISTRY,
             SECTION_LIVING: self.COLOR_LIVING,
         }
+        if second_hall:
+            self._add_name_header_row(table, line_sp)
         for row in layout["rows"]:
             if row["kind"] == "section":
                 self._add_section_row(
@@ -105,7 +131,15 @@ class CompactV2TableBuilder(BaseTableBuilder):
             elif row["kind"] == "module":
                 self._add_module_row(table, row["text"], line_sp)
             else:
-                self._add_row(table, row["time"], row["text"], row["person"], line_sp=line_sp)
+                self._add_row(
+                    table,
+                    row["time"],
+                    row["text"],
+                    row["person"],
+                    line_sp=line_sp,
+                    person2=row.get("person2", "") if second_hall else "",
+                    second_hall=second_hall,
+                )
 
     def _build_header_table(self, doc: Document, header: dict) -> None:
         """Создать заголовок недели: дата | чтение Библии | собрание."""
@@ -245,6 +279,16 @@ class CompactV2TableBuilder(BaseTableBuilder):
             extra._p.getparent().remove(extra._p)
         return merged
 
+    def _add_name_header_row(self, table, line_sp: float = 1.0) -> None:
+        """Шапка колонок имён, когда на листе есть второй учебный зал."""
+        row = self._new_row(table)
+        row.height_rule = WD_ROW_HEIGHT_RULE.AT_LEAST
+        row.height = Pt(15)
+        self._write(row.cells[0], "", Pt(9), color=self.COLOR_GRAY, line_sp=line_sp)
+        self._write(row.cells[1], "", self.SZ_MAIN, line_sp=line_sp)
+        self._write(row.cells[2], _("Главный зал"), Pt(9), bold=True, line_sp=line_sp)
+        self._write(row.cells[3], _("Доп. класс"), Pt(9), bold=True, line_sp=line_sp)
+
     def _add_row(
         self,
         table,
@@ -252,15 +296,21 @@ class CompactV2TableBuilder(BaseTableBuilder):
         text: str,
         name: str = "",
         line_sp: float = 1.0,
+        person2: str = "",
+        second_hall: bool = False,
     ) -> None:
         """Строка пункта: время | название | имя (по левому краю колонки)."""
         row = self._new_row(table)
         row.height_rule = WD_ROW_HEIGHT_RULE.AT_LEAST
-        row.height = Pt(15)
+        row.height = Pt(13) if second_hall else Pt(15)
 
         self._write(row.cells[0], time, Pt(9), color=self.COLOR_GRAY, line_sp=line_sp)
-        self._write(row.cells[1], text, self.SZ_MAIN, line_sp=line_sp)
-        self._write(row.cells[2], name, self.SZ_NAME, bold=True, line_sp=line_sp)
+        # Со вторым залом шрифт мельче: иначе две недели не помещаются на лист
+        sz_text, sz_name = (Pt(10), Pt(10.5)) if second_hall else (self.SZ_MAIN, self.SZ_NAME)
+        self._write(row.cells[1], text, sz_text, line_sp=line_sp)
+        self._write(row.cells[2], name, sz_name, bold=True, line_sp=line_sp)
+        if second_hall:
+            self._write(row.cells[3], person2, sz_name, bold=True, line_sp=line_sp)
 
     def _add_section_row(self, table, text: str, bg_color: str, line_sp: float = 1.0) -> None:
         """Добавить заголовок секции (цветная полоса во всю ширину)."""

@@ -247,6 +247,7 @@ class BaseApplicationFacade(ABC):
         unavailable_to: Optional[Any] = None,
         email: Optional[str] = None,
         phone: Optional[str] = None,
+        hall_preference: Optional[str] = None,
     ) -> Optional[int]:
         """Add a new participant."""
         return self.participants.add_participant(
@@ -261,6 +262,7 @@ class BaseApplicationFacade(ABC):
             unavailable_to,
             email=email,
             phone=phone,
+            hall_preference=hall_preference,
         )
 
     def update_participant(
@@ -277,6 +279,7 @@ class BaseApplicationFacade(ABC):
         unavailable_to: Optional[Any] = None,
         email: Optional[str] = None,
         phone: Optional[str] = None,
+        hall_preference: Optional[str] = None,
     ) -> bool:
         """Update an existing participant."""
         return self.participants.update_participant(
@@ -292,6 +295,7 @@ class BaseApplicationFacade(ABC):
             unavailable_to,
             email=email,
             phone=phone,
+            hall_preference=hall_preference,
         )
 
     def delete_participant(self, p_id: int) -> bool:
@@ -335,6 +339,20 @@ class BaseApplicationFacade(ABC):
     def save_setting(self, key: str, value: Any) -> bool:
         """Save a setting value."""
         return self.schedule.save_setting(key, value)
+
+    # === Second study hall ===
+
+    def is_second_hall_enabled(self) -> bool:
+        """Включён ли второй учебный зал."""
+        return self.schedule.is_second_hall_enabled()
+
+    def set_second_hall_enabled(self, enabled: bool) -> bool:
+        """Включить/выключить второй зал и пересчитать копии недель."""
+        return self.schedule.set_second_hall_enabled(enabled)
+
+    def set_week_second_hall(self, week_id: int, value: Optional[bool]) -> bool:
+        """Ручной переключатель второго зала для недели (None — как в настройках)."""
+        return self.schedule.set_week_second_hall(week_id, value)
 
     # === Year Management ===
 

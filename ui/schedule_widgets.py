@@ -387,9 +387,17 @@ class ReorderableTableWidget(QTableWidget):
             event.ignore()
             return
 
+        # Строки второго зала не перетаскиваются (порядок повторяет главный)
+        limit = getattr(self, "_draggable_row_count", None)
+        if limit is not None:
+            if any(row >= limit for row in selected_rows):
+                event.ignore()
+                return
         target_row = self.indexAt(event.position()).row()
         if target_row < 0:
             target_row = self.rowCount()
+        if limit is not None and target_row > limit:
+            target_row = limit
         if target_row in selected_rows:
             event.ignore()
             return

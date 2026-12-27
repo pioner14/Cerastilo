@@ -19,10 +19,13 @@ from core.assignment_rules import (
     allowed_service_types,
     family_assistant_allowed,
     is_student_assignment,
+    is_what_would_you_say,
+    needs_slip,
     pair_problem,
     same_family,
     resolve_assignment_config,
 )
+from core.second_hall import hall_allows
 from core.styles import palette
 from core.i18n import _
 
@@ -189,6 +192,7 @@ def list_candidates(facade, assignment_id, role: str = "participant") -> List[Di
     preferred_hint = _("председатель этой недели")
     stats_by_id = facade.get_candidate_stats(week_id, assignment_id) if week_id else {}
     ref_date = None
+    week_data = {}
     if week_id:
         week_data = facade.get_week_data(week_id) or {}
         ref_date = _parse_display_date((week_data.get("week") or {}).get("start_date"))
@@ -222,8 +226,30 @@ def list_candidates(facade, assignment_id, role: str = "participant") -> List[Di
     pair_history = facade.get_pair_history(pair_with["id"], week_id) if pair_with else {}
 
     student = bool(assignment) and is_student_assignment(assignment)
+
+    # Второй учебный зал: для учебных пунктов показываем только тех, кому
+    # подходит зал (main/both — в главный, aux/both — во второй)
+    educational_hall = None
+    week_hall_active = bool((week_data.get("week") or {}).get("second_hall_active"))
+    if assignment and week_hall_active:
+        assignment_hall = 2 if assignment.get("hall") == 2 else 1
+        if assignment_hall == 2:
+            educational_hall = 2
+        elif (
+            assignment.get("status") != "disabled"
+            and assignment.get("section") in ("treasures", "ministry")
+            and is_student_assignment(assignment)
+            and needs_slip(assignment)
+            and not is_what_would_you_say(assignment.get("assignment_text"))
+        ):
+            educational_hall = 1
+
     result = []
     for p in facade.get_all_participants():
+        if educational_hall is not None and not hall_allows(
+            p.get("hall_preference"), educational_hall
+        ):
+            continue
         # Фильтрация по полу для заданий только для братьев
         if brothers_only and p.get("gender") != "male":
             continue

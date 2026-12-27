@@ -70,9 +70,12 @@ def _short_name(name: Optional[str]) -> str:
 
 def _week_slots(assignments: List[Dict]) -> List[Tuple[SlotKey, Dict]]:
     """Пункты недели с ключом строки доски: (раздел, номер по порядку)."""
+    from core.second_hall import split_halls
+
+    main, aux = split_halls(assignments)
     slots = []
     counters: Dict[str, int] = {}
-    for section, a in order_week_assignments(assignments):
+    for section, a in order_week_assignments(main):
         if a.get("status") == "disabled":
             continue
         number = str(a.get("assignment_number") or "")
@@ -93,6 +96,27 @@ def _week_slots(assignments: List[Dict]) -> List[Tuple[SlotKey, Dict]]:
             counters[section] = index + 1
             key = (section, index)
         slots.append((key, a))
+
+    # Копии второго зала — на той же строке, что оригинал: «Зал 2 · Служение · 2»
+    # стоит напротив «Служение · 2». 0 — чтение Библии, N — «Служение · N»
+    from core.second_hall import original_number
+
+    ministry_index = {
+        str(a.get("assignment_number") or ""): key[1]
+        for key, a in slots
+        if key[0] == "ministry" and a.get("assignment_number")
+    }
+    for _section, a in order_week_assignments(aux):
+        if a.get("status") == "disabled":
+            continue
+        if a.get("assignment_type") == "reading":
+            key = ("hall2", 0)
+        else:
+            index = ministry_index.get(original_number(a.get("assignment_number")))
+            if index is None:
+                continue  # оригинала на доске нет — копию не показываем
+            key = ("hall2", index + 1)
+        slots.append((key, a))
     return slots
 
 
@@ -101,6 +125,7 @@ ROW_ORDER = (
     "prayer_open",
     "treasures",
     "ministry",
+    "hall2",
     "living",
     "cbs",
     OTHER_SECTION,
@@ -117,6 +142,10 @@ def _row_label(key: SlotKey, sample: Dict) -> str:
         return TREASURES_LABELS[index]
     if section == "ministry":
         return _("Служение · {v}", v=index + 1)
+    if section == "hall2":
+        if index == 0:
+            return _("Зал 2 · Чтение Библии")
+        return _("Зал 2 · Служение · {v}", v=index)
     if section == "living":
         return _("Жизнь · {v}", v=index + 1)
     if section == "cbs":

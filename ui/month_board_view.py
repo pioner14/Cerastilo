@@ -62,6 +62,7 @@ ROW_SECTION_COLORS = {
     "fixed": "fixed",
     "treasures": "treasures",
     "ministry": "ministry",
+    "hall2": "ministry",
     "living": "living",
     "cbs": "cbs",
 }
@@ -469,7 +470,7 @@ class MonthBoardView(QWidget):
 
         flags = set(cell["flags"])
         lines = []
-        if section == "ministry" and cell["text"]:
+        if section in ("ministry", "hall2") and cell["text"]:
             lines.append(
                 f'<span style="color:{pal.text_secondary}; font-size:small">{escape(cell["text"])}</span>'
             )

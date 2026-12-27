@@ -72,6 +72,19 @@ class ParticipantEditDialog(QDialog):
         self.role_combo.addItem(_("Старейшина"), "E")
         self.form_layout.addRow(_("Духовный статус:"), self.role_combo)
 
+        # Зал участника — только когда второй зал включён в настройках;
+        # при выключенном зале поле не показываем и значение не трогаем
+        self._hall_field_shown = self.facade.is_second_hall_enabled() is True
+        self.hall_combo = QComboBox()
+        self.hall_combo.addItem(_("Главный"), "main")
+        self.hall_combo.addItem(_("Второй"), "aux")
+        self.hall_combo.addItem(_("Оба"), "both")
+        self.hall_label = QLabel(_("Зал:"))
+        if self._hall_field_shown:
+            # при выключенном зале строку не добавляем вовсе: в QFormLayout
+            # скрытая строка оставляет лишний отступ
+            self.form_layout.addRow(self.hall_label, self.hall_combo)
+
         # Выбор семьи (главы семьи)
         self.family_combo = QComboBox()
         self.family_combo.addItem(_("— Нет семьи / Глава —"), None)
@@ -328,6 +341,7 @@ class ParticipantEditDialog(QDialog):
             vacation,
             frozenset(k for k, cb in self.checkboxes.items() if cb.isChecked()),
             tuple(sorted(self.excluded_weeks_dates)),
+            self.hall_combo.currentData() if self._hall_field_shown else None,
         )
 
     def _update_quals_warning(self, *_args) -> None:
@@ -454,6 +468,11 @@ class ParticipantEditDialog(QDialog):
             }.get(p_data["service_type"], "PUB")
             self.role_combo.setCurrentIndex(self.role_combo.findData(role_code))
 
+            # Зал (если второй зал включён)
+            hall_pref = p_data.get("hall_preference") or "main"
+            hall_index = self.hall_combo.findData(hall_pref)
+            self.hall_combo.setCurrentIndex(hall_index if hall_index >= 0 else 0)
+
             # Семья
             f_id = p_data["family_group_id"]
             if f_id:
@@ -526,6 +545,11 @@ class ParticipantEditDialog(QDialog):
             unavailable_from = None
             unavailable_to = None
 
+        # hall_preference передаём только когда поле зала видимо
+        hall_kwargs = {}
+        if self._hall_field_shown:
+            hall_kwargs["hall_preference"] = self.hall_combo.currentData() or "main"
+
         if self.participant_id:
             success = self.facade.update_participant(
                 self.participant_id,
@@ -540,6 +564,7 @@ class ParticipantEditDialog(QDialog):
                 unavailable_to=unavailable_to,
                 email=email,
                 phone=phone,
+                **hall_kwargs,
             )
             if not success:
                 QMessageBox.warning(self, _("Ошибка"), _("Не удалось обновить возвещателя."))
@@ -558,6 +583,7 @@ class ParticipantEditDialog(QDialog):
                 unavailable_to=unavailable_to,
                 email=email,
                 phone=phone,
+                **hall_kwargs,
             )
             if new_id is None:
                 QMessageBox.warning(

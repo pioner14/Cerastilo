@@ -38,10 +38,7 @@ def test_fresh_android_db_matches_models(tmp_path):
     apply_android_migrations(str(db))
 
     con = sqlite3.connect(db)
-    assert (
-        con.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-        == "020_assignment_slip_given"
-    )
+    assert con.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "021_second_hall"
     for table in Base.metadata.sorted_tables:
         missing = {c.name for c in table.columns} - _columns(con, table.name)
         assert not missing, f"{table.name}: нет колонок {missing}"

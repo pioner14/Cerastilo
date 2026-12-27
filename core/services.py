@@ -70,6 +70,7 @@ class ParticipantService:
         unavailable_to: Optional[Any] = None,
         email: Optional[str] = None,
         phone: Optional[str] = None,
+        hall_preference: Optional[str] = None,
     ):
         with self.db.get_session() as session:
             try:
@@ -91,6 +92,7 @@ class ParticipantService:
                     unavailable_to=unavailable_to,
                     email=email.strip() if email else None,
                     phone=phone.strip() if phone else None,
+                    hall_preference=hall_preference or "main",
                 )
                 session.add(p)
                 session.flush()
@@ -125,6 +127,7 @@ class ParticipantService:
         unavailable_to: Optional[Any] = None,
         email: Optional[str] = None,
         phone: Optional[str] = None,
+        hall_preference: Optional[str] = None,
     ):
         with self.db.get_session() as session:
             try:
@@ -142,6 +145,8 @@ class ParticipantService:
                 p.unavailable_to = unavailable_to
                 p.email = email.strip() if email else None
                 p.phone = phone.strip() if phone else None
+                if hall_preference:
+                    p.hall_preference = hall_preference
                 # Квалификации в отдельной таблице — их правка сама время не ставит
                 p.updated_at = utc_now()
 
@@ -501,11 +506,16 @@ class ScheduleService:
                 "week_id": a.week_id,
                 "assignment_text": a.assignment_text,
                 "assignment_type": a.assignment_type,
+                "assignment_number": a.assignment_number,
                 "section": a.section,
                 "section_position": a.section_position,
                 "discussion_marker": a.discussion_marker,
                 "participant_id": a.participant_id,
                 "assistant_id": a.assistant_id,
+                "status": a.status,
+                "duration": a.duration,
+                "slip_given_at": a.slip_given_at,
+                "hall": a.hall if a.hall is not None else 1,
             }
 
     def unsuitable_pairs(self, from_date) -> List[Dict[str, Any]]:
@@ -863,6 +873,7 @@ class ScheduleService:
                             assistant_id=data.get("assistant_id"),
                             status=data.get("status") or "empty",
                             slip_given_at=data.get("slip_given_at"),
+                            hall=data.get("hall") or 1,
                         )
                     )
                 session.commit()
@@ -962,6 +973,56 @@ class ScheduleService:
 
     def save_setting(self, key: str, value: Any):
         return self.db.save_setting(key, value)
+
+    def is_second_hall_enabled(self) -> bool:
+        """Включён ли второй учебный зал."""
+        from core.second_hall import is_enabled
+
+        with self.db.get_session() as session:
+            return is_enabled(session)
+
+    def set_second_hall_enabled(self, enabled: bool) -> bool:
+        """Включить/выключить второй зал и пересчитать копии недель."""
+        from datetime import date, timedelta
+
+        from core.models import Setting
+        from core.second_hall import SETTING_KEY, sync_weeks_from
+
+        with self.db.get_session() as session:
+            setting = session.get(Setting, SETTING_KEY)
+            value = "1" if enabled else "0"
+            if setting:
+                setting.value = value
+            else:
+                session.add(Setting(key=SETTING_KEY, value=value))
+            session.flush()
+            # Включение — с понедельника текущей недели; выключение убирает
+            # пустые копии везде (иначе старые версии не смогут синхронизироваться)
+            today = date.today()
+            sync_weeks_from(
+                session, today - timedelta(days=today.weekday()) if enabled else date.min
+            )
+            session.commit()
+
+        self.event_bus.emit(Event.ASSIGNMENT_CHANGED)
+        return True
+
+    def set_week_second_hall(self, week_id: int, value: Optional[bool]) -> bool:
+        """Ручной переключатель второго зала для недели (None — как в настройках)."""
+        from core.models import Week
+        from core.second_hall import sync_week
+
+        with self.db.get_session() as session:
+            week = session.get(Week, week_id)
+            if not week:
+                return False
+            week.second_hall = None if value is None else bool(value)
+            session.flush()
+            sync_week(session, week)
+            session.commit()
+
+        self.event_bus.emit(Event.ASSIGNMENT_CHANGED)
+        return True
 
     def get_week_special_event(self, week_id: int):
         return self.db.get_week_special_event(week_id)

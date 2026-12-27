@@ -16,7 +16,11 @@ def db():
         s.add_all(
             [
                 Participant(
-                    id=1, name="Григорий Тестов", gender="male", is_active=True, email="g@example.com"
+                    id=1,
+                    name="Григорий Тестов",
+                    gender="male",
+                    is_active=True,
+                    email="g@example.com",
                 ),
                 Participant(id=2, name="Иван Ведущий", gender="male", is_active=True),
                 Participant(id=3, name="Пётр Чтец", gender="male", is_active=True),

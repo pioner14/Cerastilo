@@ -141,12 +141,14 @@ def _format_assignment(
     gender: Optional[str] = None,
     partner_name: Optional[str] = None,
     partner_gender: Optional[str] = None,
+    hall: int = 1,
 ) -> str:
     """Форматирует строку задания для письма.
 
     Если в пункте двое (учащийся и помощник), каждому пишется, с кем он:
     «Начинайте разговор (3 мин.) — помощница: Петрова Анна» и
     «Начинайте разговор (3 мин.) (помощница) — учащаяся: Иванова Мария».
+    Для копии второго учебного зала (hall == 2) добавляется пометка зала.
     """
     role_suffix = f" ({_role_word('assistant', gender)})" if role == "assistant" else ""
     dur_suffix = _(" ({n} мин.)", n=duration) if duration else ""
@@ -157,6 +159,8 @@ def _format_assignment(
         else:
             label = assignment_label(label)
     text = f"{label}{dur_suffix}{role_suffix}"
+    if int(hall or 1) == 2:
+        text += _(" — дополнительный класс")
     if partner_name:
         partner_role = "participant" if role == "assistant" else "assistant"
         text += f" — {_role_word(partner_role, partner_gender)}: {partner_name}"
@@ -1328,6 +1332,7 @@ class NotificationService:
                     gender=main_p.gender if main_p else None,
                     partner_name=assist_p.name if assist_p else None,
                     partner_gender=assist_p.gender if assist_p else None,
+                    hall=a.hall or 1,
                 )
                 assistant_task_text = _format_assignment(
                     a.assignment_text,
@@ -1336,6 +1341,7 @@ class NotificationService:
                     gender=assist_p.gender if assist_p else None,
                     partner_name=main_p.name if main_p else None,
                     partner_gender=main_p.gender if main_p else None,
+                    hall=a.hall or 1,
                 )
                 if a.id in item_starts:
                     time_prefix = _("в {time} — ", time=format_minutes(item_starts[a.id]))
@@ -1396,7 +1402,10 @@ class NotificationService:
         data = WeekRepository(session=session).get_week_data(week_id)
         if not data:
             return {}
-        week_items, _ = apply_circuit_overseer_week(data["week"], data["assignments"])
+        from core.second_hall import original_number, split_halls
+
+        main_items, aux_items = split_halls(data["assignments"])
+        week_items, _ = apply_circuit_overseer_week(data["week"], main_items)
         ordered = [a for _, a in order_week_assignments(week_items)]
         starts = start_minutes(ordered, parse_meeting_start(self.meeting_time))
 
@@ -1413,6 +1422,14 @@ class NotificationService:
                     continue
                 minutes = cbs_start
             result[a["id"]] = minutes
+        # Копия второго зала идёт одновременно со своим оригиналом
+        by_number = {
+            str(a.get("assignment_number")): result.get(a["id"]) for a in ordered if a.get("id")
+        }
+        for a in aux_items:
+            minutes = by_number.get(original_number(a.get("assignment_number")))
+            if minutes is not None:
+                result[a["id"]] = minutes
         return result
 
     def _add_to_result(

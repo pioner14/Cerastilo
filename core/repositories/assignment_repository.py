@@ -232,6 +232,7 @@ class AssignmentRepository(BaseRepository[Assignment]):
                         "status": a.status,
                         "participant_name": p_name,
                         "assistant_name": a_name,
+                        "hall": a.hall if a.hall is not None else 1,
                     }
                 )
             return assignments

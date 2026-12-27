@@ -33,7 +33,10 @@ def generate_week_html(data, meeting_time="19:00"):
     а не из жёсткого шаблона.
     """
     week = data["week"]
-    assignments = [a for a in data["assignments"] if isinstance(a, dict)]
+    from core.second_hall import split_halls
+
+    all_assignments = [a for a in data["assignments"] if isinstance(a, dict)]
+    assignments, aux_assignments = split_halls(all_assignments)
     assignments, _ = apply_circuit_overseer_week(week, assignments)
     from core.assignment_classifier import AssignmentClassifier
 
@@ -63,6 +66,18 @@ def generate_week_html(data, meeting_time="19:00"):
         # чтец ИБС — вместе с ведущим, своего времени нет
         time = "" if assignment.get("assignment_type") == "cbs_reader" else format_minutes(start)
         body_rows.append(_get_row_html(label, assignment, time, css_class))
+    if aux_assignments:
+        aux_rows = []
+        for _section_key, assignment in order_week_assignments(aux_assignments, classifier):
+            label = classifier.strip_leading_number(
+                assignment_label(assignment.get("assignment_text") or tr("Назначение")),
+                str(assignment.get("assignment_number") or ""),
+            )
+            aux_rows.append(_get_row_html(label, assignment, "", ""))
+        body_rows.append(
+            f'<div class="section-title">{html.escape(tr("Дополнительный класс"))}</div>'
+            + "\n".join(aux_rows)
+        )
     rows_html = "\n".join(body_rows)
 
     title = week["week_title"]

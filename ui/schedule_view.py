@@ -34,6 +34,7 @@ from core.week_layout import (
     start_minutes,
 )
 from core.facade import ApplicationFacade
+from core.second_hall import hall_of, original_number, split_halls
 from core.styles import event_colors, palette, register_theme_listener, section_colors
 from ui.candidates import (  # noqa: F401 — candidate_hint и _same_family импортируют тесты
     _same_family,
@@ -406,6 +407,8 @@ class ScheduleView(
             self._show_month_board()
 
     def _clear_form(self):
+        # кнопка зала 2 могла принадлежать старой неделе — новую создаст заголовок
+        self.btn_second_hall = None
         while self.form_layout.count():
             child = self.form_layout.takeAt(0)
             if child.widget():
@@ -724,6 +727,27 @@ class ScheduleView(
 
         layout.addStretch(1)
 
+        # Кнопка второго зала — только когда второй зал включён в настройках
+        self.btn_second_hall = None
+        if self.facade.is_second_hall_enabled() is True:
+            week_id = week.get("id") or self.current_week_id
+            active = week.get("second_hall_active")
+            if active is None:
+                if week.get("second_hall") is not None:
+                    active = bool(week.get("second_hall"))
+                else:
+                    active = week.get("special_event") != "circuit_overseer"
+            btn = QPushButton(_("🏫 Зал 2"))
+            btn.setObjectName("btnSecondHall")
+            btn.setCheckable(True)
+            btn.setChecked(bool(active))
+            btn.setToolTip(_("Второй учебный зал на этой неделе: включить или выключить"))
+            btn.toggled.connect(
+                lambda checked, wid=week_id: self._set_week_second_hall(wid, checked)
+            )
+            self.btn_second_hall = btn
+            layout.addWidget(btn)
+
         if is_co_week:
             badge = QLabel(_("👔 Визит РС"))
             badge.setObjectName("weekBadge")
@@ -785,6 +809,13 @@ class ScheduleView(
             layout.addWidget(conflicts_label)
 
         return row
+
+    def _set_week_second_hall(self, week_id, checked):
+        """Переключить второй зал на неделе и перерисовать её."""
+        if not week_id:
+            return
+        self.facade.set_week_second_hall(week_id, checked)
+        self._load_week_editor(week_id)
 
     @staticmethod
     def _event_name(event_type):
@@ -852,11 +883,14 @@ class ScheduleView(
 
         week = data["week"]
         assignments = data["assignments"]
+        # Пункты главного и второго зала: зал 2 не сдвигает время главного
+        main_assignments, aux_assignments = split_halls(assignments)
 
         # Неделя районного старейшины: вместо Изучения Библии — Служебная речь РС
-        assignments, is_co_week = apply_circuit_overseer_week(week, assignments)
+        main_assignments, is_co_week = apply_circuit_overseer_week(week, main_assignments)
+        header_assignments = main_assignments + aux_assignments
 
-        self.form_layout.addWidget(self._build_week_header(week, assignments, is_co_week))
+        self.form_layout.addWidget(self._build_week_header(week, header_assignments, is_co_week))
 
         # Порядок пунктов — общий с просмотром недели и PDF (core/week_layout.py)
         classifier = AssignmentClassifier()
@@ -865,8 +899,27 @@ class ScheduleView(
         other = (_("Прочее"), section_palette.get("other", ""))
         ordered_assignments = [
             (*section_meta.get(section_key, other), assignment)
-            for section_key, assignment in order_week_assignments(assignments, classifier)
+            for section_key, assignment in order_week_assignments(main_assignments, classifier)
         ]
+        if aux_assignments:
+            # Строки зала 2 идут после главного и повторяют его порядок
+            main_order = {}
+            for index, (_section, _row_color, assignment) in enumerate(ordered_assignments):
+                number = str(assignment.get("assignment_number") or "")
+                if number:
+                    main_order[number] = index
+
+            def aux_position(item):
+                number = original_number(item[1].get("assignment_number") or "")
+                return main_order.get(number, len(ordered_assignments))
+
+            aux_ordered = sorted(
+                order_week_assignments(aux_assignments, classifier), key=aux_position
+            )
+            ordered_assignments = ordered_assignments + [
+                (_("🏫 Зал 2"), section_meta.get(section_key, other)[1], assignment)
+                for section_key, assignment in aux_ordered
+            ]
 
         self._populate_assignment_table(ordered_assignments, classifier)
 
@@ -937,12 +990,25 @@ class ScheduleView(
 
     def _populate_assignment_table(self, rows, classifier):
         row_assignments = [assignment for _, _, assignment in rows]
+        main_assignments, aux_assignments = split_halls(row_assignments)
         start_minutes_by_assignment = {
             assignment.get("id", id(assignment)): start
             for assignment, start in zip(
-                row_assignments, start_minutes(row_assignments, self.meeting_start_minutes)
+                main_assignments, start_minutes(main_assignments, self.meeting_start_minutes)
             )
         }
+        # Копия второго зала начинается так же, как её оригинал в главном зале
+        start_by_number = {}
+        for assignment in main_assignments:
+            number = str(assignment.get("assignment_number") or "")
+            if number:
+                start_by_number[number] = start_minutes_by_assignment.get(
+                    assignment.get("id", id(assignment)), self.meeting_start_minutes
+                )
+        for assignment in aux_assignments:
+            start_minutes_by_assignment[assignment.get("id", id(assignment))] = start_by_number.get(
+                original_number(assignment.get("assignment_number")), self.meeting_start_minutes
+            )
 
         table = ReorderableTableWidget(len(rows), 7)
         table.setObjectName("assignmentTable")
@@ -997,11 +1063,14 @@ class ScheduleView(
         for row_number, (section, color, assignment) in enumerate(rows):
             assignment_id = assignment.get("id")
             assignment_key = assignment.get("id", id(assignment))
+            in_second_hall = hall_of(assignment) == 2
             raw_number = str(assignment.get("assignment_number") or "")
+            # У копии зала 2 в колонке «№» — номер оригинала («3-2» → «3»)
+            shown_number = original_number(raw_number) if in_second_hall else raw_number
             # служебные ключи вроде «chairman» или «prayer_open» номером не являются
-            number = raw_number if raw_number.isdigit() else ""
+            number = shown_number if shown_number.isdigit() else ""
             label = assignment_label(assignment.get("assignment_text") or tr("Назначение"))
-            text = classifier.strip_leading_number(label, raw_number)
+            text = classifier.strip_leading_number(label, shown_number)
 
             section_item = QTableWidgetItem(section)
             section_item.setForeground(QColor(section_palette.get(color, color)))
@@ -1089,13 +1158,22 @@ class ScheduleView(
             if assignment_id is not None:
                 self._assignment_rows[assignment_id] = row_number
                 self._table_assignments[assignment_id] = assignment
-                row_assignment_ids.append(assignment_id)
+                # Перетаскивание — только у строк главного зала: порядок зала 2
+                # повторяет главный
+                if not in_second_hall:
+                    row_assignment_ids.append(assignment_id)
             # Кнопке участника — высота строки текста с запасом на «ножки» букв
             # плюс отступы ячейки (::item padding 6px) и рамка
             cell_text = participant_cell.fontMetrics().height()
             table.setRowHeight(row_number, max(38, cell_text + 22))
 
         table._row_assignment_ids = row_assignment_ids
+        # Лимит — число строк главного зала (у синтетической речи РС нет id)
+        table._draggable_row_count = (
+            len(rows) - sum(1 for _, _, a in rows if a.get("hall") == 2)
+            if any(a.get("hall") == 2 for _, _, a in rows)
+            else None
+        )
         table.reorder_callback = self._on_assignment_rows_reordered
         table.setDragEnabled(bool(row_assignment_ids))
         self.assignment_table = table

@@ -61,6 +61,7 @@ class ParticipantMapper:
             unavailable_to=participant.unavailable_to,
             email=participant.email,
             phone=participant.phone,
+            hall_preference=participant.hall_preference or "main",
         )
 
     @staticmethod
@@ -99,6 +100,7 @@ class ParticipantMapper:
             "unavailable_to": dto.unavailable_to,
             "email": dto.email,
             "phone": dto.phone,
+            "hall_preference": dto.hall_preference or "main",
         }
 
     @staticmethod
@@ -185,6 +187,7 @@ class ParticipantMapper:
                 unavailable_to=participant.unavailable_to,
                 email=participant.email,
                 phone=participant.phone,
+                hall_preference=participant.hall_preference or "main",
             )
             dtos.append(dto)
 

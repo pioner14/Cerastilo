@@ -53,6 +53,7 @@ Cerastilo schedules the “Our Christian Life and Ministry” meeting on desktop
   - 10.3. S-89 slips for selected weeks or a full month
 - 11. Settings, data safety, and sync (“⚙️ Settings”)
   - 11.1. Congregation settings (day, time, and name)
+  - 11.1.1. Second study hall
   - 11.2. Managing modules
   - 11.3. Importing from NW Scheduler and Excel
   - 11.4. Backing up and restoring the database
@@ -1191,6 +1192,20 @@ How the app uses the settings
 Click the save button before closing the app to keep the changes. Open tabs use the new settings when they next load a week or read the settings.
 
 “👥 Congregation responsibilities”. This group is below “Congregation settings” and uses the same “💾 Save settings” button. Its three lists are “Coordinator of the body of elders”, “Secretary”, and “Service overseer”. Each lists elders and “— not selected —”. When a workbook includes a part such as a service overseer's talk, import assigns it to the selected brother. “🪄 Auto” fills such parts if they are still empty, and the brother appears first in manual selection (section 7.2). Set the brothers before importing. For previously loaded weeks, use auto-assignment or manual selection. The week's Chairman automatically receives the Chairman's talk.
+
+### 11.1.1. Second study hall
+
+If your congregation uses a second study hall, select the “Second study room” checkbox in the “Congregation settings” group and click **“💾 Save settings”**. The “Second room counselor:” field appears next to it — choose the brother who will serve as the counselor in the second hall.
+
+The publisher profile (section 5.2) has a “Room:” field: “Main” (default), “Second”, or “Both”. It shows which hall the publisher may be assigned in.
+
+Only student assignments are copied to the second hall — the Bible reading and student ministry assignments. Talks and discussions stay in the main hall. The Circuit Overseer's visit week has the second hall off by default; the “🏫 Room 2” button in the week header (section 6.2) turns it on or off for that week.
+
+“🪄 Auto” assigns a person to only one hall per week — either the main hall or the second hall. The weekly table and the month board show second-hall copies as separate “Room 2” rows. Printed schedules for weeks with a second hall add an “Aux. class” column, and S-89 slips for a second-hall copy have “Auxiliary classroom 1” checked (section 10.3).
+
+In emails and calendar files (.ics), a second-hall assignment is marked “auxiliary classroom”. The “Aux. class” column appears in the PDF, in printing and in the two-weeks-per-page Word schedule; other Word layouts don't show the second hall.
+
+While the second hall is on, sync works only with the new version of Cerastilo: an old version on the other device will refuse and ask you to update (section 11.5).
 
 ### 11.2. Managing modules
 

@@ -205,8 +205,11 @@ class WeekRepository(BaseRepository[Week]):
                         "slip_given_at": a.slip_given_at,
                         "participant_name": p_name,
                         "assistant_name": a_name,
+                        "hall": a.hall if a.hall is not None else 1,
                     }
                 )
+
+            from core.second_hall import week_active
 
             return {
                 "week": {
@@ -215,6 +218,8 @@ class WeekRepository(BaseRepository[Week]):
                     "start_date": format_date_for_display(week.start_date),
                     "bible_reading": week.bible_reading,
                     "special_event": week.special_event,
+                    "second_hall": week.second_hall,
+                    "second_hall_active": week_active(session, week),
                 },
                 "assignments": assignments,
             }

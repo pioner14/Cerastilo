@@ -34,6 +34,9 @@ from core.chairman_talk import (
     role_setting,
 )
 from core.chairman_talk import sync_rows as sync_chairman_talks
+from core.i18n import _
+from core.second_hall import SETTING_KEY as SECOND_HALL_SETTING_KEY
+from core.second_hall import is_copyable, sync_week, week_active_with
 from core.utils import date_to_datetime
 from core.candidate_filter_service import CandidateFilterService
 
@@ -129,15 +132,20 @@ class AutoAssignmentService:
         debug_logger.info(f"=== START AUTO-ASSIGN WEEK {week_id} ===")
 
         # 1. Load settings
-        gap_setting = session.execute(
-            select(Setting.value).where(Setting.key == "min_assignment_gap")
-        ).scalar()
+        settings = dict(
+            session.execute(
+                select(Setting.key, Setting.value).where(
+                    Setting.key.in_(
+                        ("min_assignment_gap", "ms_assignment_gap", SECOND_HALL_SETTING_KEY)
+                    )
+                )
+            ).all()
+        )
+        gap_setting = settings.get("min_assignment_gap")
         min_gap = int(gap_setting) if gap_setting else 0
         debug_logger.info(f"Min Gap: {min_gap}")
 
-        ms_gap_setting = session.execute(
-            select(Setting.value).where(Setting.key == "ms_assignment_gap")
-        ).scalar()
+        ms_gap_setting = settings.get("ms_assignment_gap")
         ms_gap = int(ms_gap_setting) if ms_gap_setting else min_gap
         debug_logger.info(f"MS Gap: {ms_gap}")
 
@@ -145,7 +153,15 @@ class AutoAssignmentService:
         self.candidate_filter = CandidateFilterService(min_gap=min_gap, ms_gap=ms_gap)
         self.candidate_filter.consider_future = consider_future
 
-        # 2. Get week assignments
+        # 2. Get week info; копии второго зала — до выборки заданий
+        week_obj = session.get(Week, week_id)
+        sync_week(session, week_obj)
+        session.flush()
+        hall_setting = settings.get(SECOND_HALL_SETTING_KEY)
+        hall_enabled = hall_setting is not None and str(hall_setting).strip() == "1"
+        hall_active = week_active_with(hall_enabled, week_obj)
+
+        # 2a. Get week assignments
         assignments = (
             session.execute(
                 select(Assignment).where(
@@ -158,14 +174,15 @@ class AutoAssignmentService:
             .scalars()
             .all()
         )
+        if not hall_active:
+            assignments = [a for a in assignments if a.hall != 2]
 
         if not assignments:
             debug_logger.info("No assignments found.")
             self._close_debug_logger(debug_logger)
             return {"success": True, "count": 0, "message": "Нет заданий для распределения"}
 
-        # 3. Get week info
-        week_obj = session.get(Week, week_id)
+        # 3. Week date
         current_date_dt = (
             date_to_datetime(week_obj.start_date)
             if week_obj and week_obj.start_date
@@ -216,6 +233,9 @@ class AutoAssignmentService:
         # receiving a ministry assignment in the same week.
         non_blocking_assigned: set = set()
         assigned_count = 0
+        # Люди учебных пунктов по залам: один человек не служит в обоих залах недели
+        people_in_hall: Dict[int, set] = {1: set(), 2: set()}
+        warnings: List[str] = []
 
         # 5a. Load per-participant position gap overrides.
         # Maps (participant_id, section, position) -> position_gap.
@@ -240,7 +260,9 @@ class AutoAssignmentService:
             key = (a.section or "", self._position_key(a.section_position, a.assignment_text))
             return key in light_keys and key[0] == "fixed"
 
-        assignments.sort(key=lambda a: (_goes_last(a),) + self._assignment_priority(a))
+        assignments.sort(
+            key=lambda a: (_goes_last(a), self._hall_of(a)) + self._assignment_priority(a)
+        )
         participants_by_id = {p["id"]: p for p in participants_data}
 
         # «Только пустые»: уже назначенные заняты на этой неделе до начала
@@ -248,6 +270,11 @@ class AutoAssignmentService:
         # человеку, который уже стоит на другом пункте этой недели.
         if only_empty:
             for a in assignments:
+                if self._is_hall_student(a, hall_active):
+                    hall = self._hall_of(a)
+                    for pid in (a.participant_id, a.assistant_id):
+                        if pid:
+                            people_in_hall[hall].add(pid)
                 if not a.participant_id:
                     # главного сняли (отказ, отпуск), напарник остаётся на месте
                     if a.assistant_id:
@@ -327,14 +354,25 @@ class AutoAssignmentService:
                 else assigned_this_week
             )
 
+            a_hall = self._hall_of(a)
+            # Залы касаются только учебных пунктов: молитвы, речи, обсуждения,
+            # председатель — общие для всего собрания
+            hall_student = self._is_hall_student(a, hall_active)
+            hall_pool = self._participants_for_hall(participants_data, a_hall, hall_student)
+            blocked_for_hall = effective_assigned
+            if hall_student:
+                other_hall = people_in_hall[2 if a_hall == 1 else 1]
+                if other_hall:
+                    blocked_for_hall = effective_assigned | other_hall
+
             if only_empty and a.participant_id:
                 # Пункт уже назначен: дополняем только недостающего напарника.
                 main = participants_by_id.get(a.participant_id)
                 if a.assistant_id or not (config and config.needs_assistant) or main is None:
                     continue
                 assistant = self._assign_assistant(
-                    participants_data,
-                    effective_assigned,
+                    hall_pool,
+                    blocked_for_hall,
                     main,
                     min_gap,
                     current_date_dt,
@@ -361,13 +399,15 @@ class AutoAssignmentService:
                         )
                     pair_key = (min(main["id"], assistant["id"]), max(main["id"], assistant["id"]))
                     pairs_map.setdefault(pair_key, []).append(current_date_dt)
+                    if hall_student:
+                        people_in_hall[a_hall].add(assistant["id"])
                     assigned_count += 1
                 continue
 
             # Для лёгких заданий интервалы и очередь считаются по ПОЛНОЙ истории
             # (чтобы один брат не молился каждую неделю), для пунктов — только
             # по полноценным заданиям.
-            pool = self._light_views(participants_data) if is_light else participants_data
+            pool = self._light_views(hall_pool) if is_light else hall_pool
 
             program_weeks_left = (
                 self._treasures_talk_weeks_left(session, current_date_dt)
@@ -376,7 +416,7 @@ class AutoAssignmentService:
             )
             candidates = self.candidate_filter.filter_candidates(
                 pool,
-                effective_assigned,
+                blocked_for_hall,
                 config,
                 current_date_dt,
                 position_dates_map,
@@ -393,7 +433,7 @@ class AutoAssignmentService:
                 # него и интервалов не осталось никого, отбираем без него.
                 candidates = self.candidate_filter.filter_candidates(
                     pool,
-                    effective_assigned,
+                    blocked_for_hall,
                     config,
                     current_date_dt,
                     position_dates_map,
@@ -410,6 +450,12 @@ class AutoAssignmentService:
 
             if not candidates:
                 debug_logger.warning("NO CANDIDATES LEFT!")
+                if hall_active and a_hall == 2:
+                    warning = _(
+                        "Во втором зале нет участников — отметьте зал в карточках возвещателей"
+                    )
+                    if warning not in warnings:
+                        warnings.append(warning)
                 continue
 
             # Select best candidate
@@ -448,6 +494,8 @@ class AutoAssignmentService:
             a.participant_id = selected["id"]
             a.status = AssignmentStatus.ASSIGNED.value
             assigned_this_week.add(selected["id"])
+            if hall_student:
+                people_in_hall[a_hall].add(selected["id"])
 
             # Track non-exclusive assignments (is_exclusive=False in assignment_config).
             # These participants remain available for ministry assignments in the same week.
@@ -494,8 +542,8 @@ class AutoAssignmentService:
             assistant = None
             if config and config.needs_assistant:
                 assistant = self._assign_assistant(
-                    participants_data,
-                    effective_assigned,  # same effective set (prayer/bible_reading unblocked for ministry)
+                    hall_pool,
+                    blocked_for_hall,  # same effective set (prayer/bible_reading unblocked for ministry)
                     selected,
                     min_gap,
                     current_date_dt,
@@ -512,6 +560,8 @@ class AutoAssignmentService:
             if assistant:
                 a.assistant_id = assistant["id"]
                 assigned_this_week.add(assistant["id"])
+                if hall_student:
+                    people_in_hall[a_hall].add(assistant["id"])
                 # Ministry assistant → fully booked now (remove from non-blocking if present)
                 non_blocking_assigned.discard(assistant["id"])
                 assistant["total_assignments"] += 1
@@ -588,7 +638,10 @@ class AutoAssignmentService:
         session.commit()
         self._close_debug_logger(debug_logger)
 
-        return {"success": True, "count": assigned_count}
+        result = {"success": True, "count": assigned_count}
+        if warnings:
+            result["warnings"] = warnings
+        return result
 
     def auto_assign_all(self, session=None) -> Dict[str, Any]:
         """
@@ -1336,6 +1389,7 @@ class AutoAssignmentService:
                 "qualifications": dto.qualifications,
                 "personal_gap": dto.personal_gap,  # Per-participant gap override
                 "is_minor": dto.is_minor,  # Несовершеннолетний участник
+                "hall_preference": dto.hall_preference or "main",
                 "last_student_role": last_student_role,
             }
 
@@ -1435,6 +1489,24 @@ class AutoAssignmentService:
             }
             for p in participants
         ]
+
+    @staticmethod
+    def _hall_of(a: Assignment) -> int:
+        """Зал пункта: 1 — главный, 2 — второй (старые строки без зала — главный)."""
+        return a.hall if a.hall in (1, 2) else 1
+
+    @staticmethod
+    def _is_hall_student(a, hall_active: bool) -> bool:
+        """Учебный пункт, для которого важен зал (копия зала 2 или её оригинал)."""
+        return hall_active and (a.hall == 2 or is_copyable(a))
+
+    @staticmethod
+    def _participants_for_hall(participants: List[dict], hall: int, active: bool) -> List[dict]:
+        """Пул кандидатов для зала: главный — main/both, второй — aux/both."""
+        if not active or hall not in (1, 2):
+            return participants
+        allowed = ("aux", "both") if hall == 2 else ("main", "both")
+        return [p for p in participants if (p.get("hall_preference") or "main") in allowed]
 
     def _assignment_priority(self, a: Assignment) -> Tuple[int, int]:
         """Calculate assignment priority for sorting."""

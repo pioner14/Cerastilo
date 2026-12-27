@@ -113,12 +113,24 @@ def name_column_cm(layouts: list) -> float:
             len(line)
             for lay in layouts
             for row in lay.get("rows", [])
-            for line in (row.get("person") or "").split("\n")
+            for key in ("person", "person2")
+            for line in (row.get(key) or "").split("\n")
         ),
         default=0,
     )
     width = longest * NAME_CM_PER_CHAR + NAME_PAD_CM
     return round(min(max(width, NAME_COL_MIN_CM), NAME_COL_MAX_CM), 2)
+
+
+# Со вторым залом у названия пункта остаётся не меньше этой ширины, см
+TEXT_COL_MIN_CM = 6.5
+
+
+def second_hall_name_cm(layouts: list) -> float:
+    """Ширина каждой из двух колонок имён (главный зал и доп. класс)."""
+    return round(
+        min(name_column_cm(layouts), (CONTENT_WIDTH_CM - TIME_COL_CM - TEXT_COL_MIN_CM) / 2), 2
+    )
 
 
 def week_title(week) -> str:
@@ -172,7 +184,16 @@ def build_week_layout(week_data: dict) -> dict:
       - dense: True, если пунктов много (DOCX уменьшает межстрочный интервал).
     """
     week = week_data["week"]
-    asses = week_data["assignments"]
+    from core.second_hall import original_number, split_halls
+
+    # Главный зал — строки листа; копии второго зала идут во вторую колонку имён
+    asses, aux_assignments = split_halls(week_data["assignments"])
+    aux_by_number = {}
+    for aux_item in aux_assignments:
+        number = aux_item.get("assignment_number")
+        if number is None:
+            continue
+        aux_by_number.setdefault(original_number(number), aux_item)
     settings = week_data["settings"]
 
     event = getattr(week, "special_event", None)
@@ -191,17 +212,31 @@ def build_week_layout(week_data: dict) -> dict:
 
     rows = []
 
-    def row(t, text, person="", song=False):
-        rows.append(
-            {
-                "kind": "row",
-                "time": fmt_time(t) if t else "",
-                "text": text,
-                "person": person or "",
-                "section": None,
-                "song": song,
-            }
-        )
+    def second_person(aux_item) -> str:
+        """Имя/пара копии второго зала (как в колонке главного зала)."""
+        part = aux_item.get("participant") or ""
+        if aux_item.get("assistant"):
+            part += f" / {aux_item['assistant']}"
+        return part
+
+    def aux_copy(item):
+        number = item.get("assignment_number")
+        if number is None:
+            return None
+        return aux_by_number.get(str(number))
+
+    def row(t, text, person="", song=False, aux_item=None):
+        data = {
+            "kind": "row",
+            "time": fmt_time(t) if t else "",
+            "text": text,
+            "person": person or "",
+            "section": None,
+            "song": song,
+        }
+        if aux_item is not None:
+            data["person2"] = second_person(aux_item)
+        rows.append(data)
 
     def section(key):
         rows.append(
@@ -242,7 +277,7 @@ def build_week_layout(week_data: dict) -> dict:
 
     section(SECTION_TREASURES)
     for item in section_items(asses, SECTION_TREASURES):
-        row(t, assignment_label(item["text"]), item["participant"])
+        row(t, assignment_label(item["text"]), item["participant"], aux_item=aux_copy(item))
         t += timedelta(minutes=item["duration"] + counsel_minutes(item))
 
     section(SECTION_MINISTRY)
@@ -250,7 +285,7 @@ def build_week_layout(week_data: dict) -> dict:
         part = item["participant"] or ""
         if item["assistant"]:
             part += f" / {item['assistant']}"
-        row(t, assignment_label(item["text"]), part)
+        row(t, assignment_label(item["text"]), part, aux_item=aux_copy(item))
         t += timedelta(minutes=item["duration"] + counsel_minutes(item))
 
     song2 = songs[1] if len(songs) > 1 else ""
@@ -275,7 +310,7 @@ def build_week_layout(week_data: dict) -> dict:
                 conductor=part,
                 reader=cbs_reader["participant"],
             )
-        row(t, assignment_label(item["text"]), part)
+        row(t, assignment_label(item["text"]), part, aux_item=aux_copy(item))
         t += timedelta(minutes=item["duration"] + counsel_minutes(item))
 
     if language() == "en":
@@ -302,7 +337,7 @@ def build_week_layout(week_data: dict) -> dict:
             }
         )
 
-    return {
+    layout = {
         "special": None,
         "header": {
             "title": week_title(week),
@@ -312,3 +347,6 @@ def build_week_layout(week_data: dict) -> dict:
         "rows": rows,
         "dense": total_items > 10,
     }
+    if any("person2" in r for r in rows):
+        layout["second_hall"] = True
+    return layout

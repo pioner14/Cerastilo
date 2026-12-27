@@ -84,6 +84,7 @@ class ParticipantDTO:
     unavailable_to: Optional[date] = None  # Временно недоступен по
     email: Optional[str] = None  # Email для уведомлений
     phone: Optional[str] = None  # Номер телефона
+    hall_preference: str = "main"  # Зал участника: main | aux | both
 
     @property
     def is_brother(self) -> bool:

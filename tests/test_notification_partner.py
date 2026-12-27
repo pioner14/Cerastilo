@@ -62,9 +62,7 @@ def _service():
 def test_participant_item_contains_partner_assistant(db):
     data = _service()._collect_assignments([1], db)
     items = data[1]["weeks"][0]["items"]
-    assert any(
-        "Начинайте разговор (3 мин.) — помощница: Петрова Анна" in it for it in items
-    ), items
+    assert any("Начинайте разговор (3 мин.) — помощница: Петрова Анна" in it for it in items), items
 
 
 def test_assistant_item_contains_participant(db):

@@ -55,6 +55,8 @@ class Participant(Base):
     unavailable_to = Column(Date, nullable=True)  # Временно недоступен по (отпуск)
     email = Column(String, nullable=True)  # Email для уведомлений о заданиях
     phone = Column(String, nullable=True)  # Номер телефона (справочно)
+    # Зал для заданий: "main" — главный, "aux" — второй учебный, "both" — любой
+    hall_preference = Column(String, nullable=False, default="main", server_default="main")
     # Когда менялась карточка (UTC): по нему синхронизация ПК ↔ планшет решает,
     # чья версия свежее. Ставится автоматически (см. _touch_participant), а при
     # смене одних квалификаций — явно (они в отдельной таблице).
@@ -76,6 +78,8 @@ class Week(Base):
     special_event = Column(String)  # For memorial, assembly, etc.
     announcement = Column(String)  # For weekly announcements
     songs = Column(String)  # Номера песен через запятую: "23,45,67"
+    # Ручной переключатель второго зала: None — как в настройках, True/False — явно
+    second_hall = Column(Boolean, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     assignments = relationship("Assignment", back_populates="week", cascade="all, delete-orphan")
@@ -105,6 +109,8 @@ class Assignment(Base):
     # Когда руководитель отметил «🧾 листок выдан» (бумажный листок с заданием).
     # Смена участника или напарника снимает отметку — новому нужен свой листок.
     slip_given_at = Column(DateTime, nullable=True)
+    # Зал: 1 — главный, 2 — второй учебный (копия учебного пункта)
+    hall = Column(Integer, nullable=False, default=1, server_default="1")
 
     week = relationship("Week", back_populates="assignments")
 
@@ -155,6 +161,7 @@ PARTICIPANT_TRACKED_FIELDS = (
     "unavailable_to",
     "email",
     "phone",
+    "hall_preference",
 )
 
 

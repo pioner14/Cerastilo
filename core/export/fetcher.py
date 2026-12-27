@@ -92,8 +92,10 @@ class DataFetcher:
                         "discussion_marker": a.discussion_marker,
                         "participant": p_name,
                         "assistant": ast_name,
+                        "assignment_number": number,
                         "duration": a.duration
                         or (10 if a.assignment_type == "cbs" or "изучение" in text.lower() else 5),
+                        "hall": a.hall if a.hall is not None else 1,
                     }
                 )
 

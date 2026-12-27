@@ -125,6 +125,41 @@ def is_sqlite(data: bytes) -> bool:
     return bool(data) and data[: len(SQLITE_MAGIC)] == SQLITE_MAGIC
 
 
+# Версия протокола синхронизации: с неё ПК умеет второй учебный зал.
+SYNC_PROTOCOL_HEADER = "X-Cerastilo-Sync"
+SYNC_PROTOCOL_VERSION = "2"
+
+
+def _server_requires_new_client(db_path: str) -> bool:
+    """На планшете включён второй учебный зал (или уже есть его копии).
+
+    Старый ПК без понимания залов не должен ни получить такую базу, ни
+    затереть её: сервер отвечает ему 409 и ничего не меняет.
+    """
+    if not db_path or not os.path.exists(db_path):
+        return False
+    try:
+        conn = sqlite3.connect(db_path)
+    except sqlite3.Error:
+        return False
+    try:
+        try:
+            if conn.execute("SELECT 1 FROM assignments WHERE hall = 2 LIMIT 1").fetchone():
+                return True
+        except sqlite3.OperationalError:
+            pass
+        try:
+            row = conn.execute(
+                "SELECT value FROM settings WHERE key = ? LIMIT 1",
+                ("second_hall_enabled",),
+            ).fetchone()
+        except sqlite3.OperationalError:
+            return False
+        return bool(row and str(row[0]).strip() == "1")
+    finally:
+        conn.close()
+
+
 # Сколько копий «.pre-sync-*.bak» держать рядом с базой: каждая — полная база
 KEEP_SYNC_BACKUPS = 5
 
@@ -337,6 +372,8 @@ class DatabaseMerger:
                         tp.family_group_id = None
                     if sp.updated_at is not None:
                         tp.updated_at = sp.updated_at
+                if sp.hall_preference and (source_wins or not tp.hall_preference):
+                    tp.hall_preference = sp.hall_preference
                 # Контакты: пустое поле на одной стороне не стирает адрес на
                 # другой; заполненные на обеих — берём с более свежей.
                 if sp.email and (source_wins or not tp.email):
@@ -410,6 +447,7 @@ class DatabaseMerger:
                     unavailable_to=sp.unavailable_to,
                     email=sp.email,
                     phone=sp.phone,
+                    hall_preference=sp.hall_preference or "main",
                     updated_at=sp.updated_at,
                 )
                 target_sess.add(new_p)
@@ -489,6 +527,8 @@ class DatabaseMerger:
                 tw.special_event = sw.special_event or tw.special_event
                 tw.announcement = sw.announcement or tw.announcement
                 tw.songs = sw.songs or tw.songs
+                if sw.second_hall is not None:
+                    tw.second_hall = sw.second_hall
                 self.week_id_map[sw.id] = tw.id
             else:
                 # Insert new week
@@ -502,6 +542,7 @@ class DatabaseMerger:
                     special_event=sw.special_event,
                     announcement=sw.announcement,
                     songs=sw.songs,
+                    second_hall=sw.second_hall,
                     created_at=sw.created_at,
                 )
                 target_sess.add(new_w)
@@ -516,6 +557,7 @@ class DatabaseMerger:
             target_week_id = self.week_id_map.get(sa.week_id)
             if not target_week_id:
                 continue
+            sa_hall = sa.hall if sa.hall in (1, 2) else 1
 
             # Find matching assignment on target week.
             # PRIMARY key: assignment_number (стабилен при перефразировке текста
@@ -529,6 +571,7 @@ class DatabaseMerger:
                     .filter(
                         Assignment.week_id == target_week_id,
                         Assignment.assignment_number == sa.assignment_number,
+                        Assignment.hall == sa_hall,
                     )
                     .first()
                 )
@@ -540,6 +583,7 @@ class DatabaseMerger:
                         Assignment.section == sa.section,
                         Assignment.section_position == sa.section_position,
                         Assignment.assignment_text == sa.assignment_text,
+                        Assignment.hall == sa_hall,
                     )
                     .first()
                 )
@@ -572,6 +616,7 @@ class DatabaseMerger:
                     participant_id=sp_id,
                     assistant_id=sa_id,
                     status=sa.status,
+                    hall=sa_hall,
                     updated_at=sa.updated_at,
                     slip_given_at=sa.slip_given_at,
                 )
@@ -676,6 +721,22 @@ class SyncHTTPHandler(object):
             def log_message(self, format, *args):
                 logger.info(f"SyncServer: {format % args}")
 
+            def _reject_old_client(self) -> bool:
+                """Старый ПК при включённом втором зале получает 409 и ничего не меняет."""
+                if self.headers.get(SYNC_PROTOCOL_HEADER) == SYNC_PROTOCOL_VERSION:
+                    return False
+                if not _server_requires_new_client(db_path):
+                    return False
+                body = _(
+                    "Обновите Cerastilo на ПК: на планшете включён второй учебный зал."
+                ).encode("utf-8")
+                self.send_response(409)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return True
+
             def parse_request(self):
                 if not super().parse_request():
                     return False
@@ -694,6 +755,8 @@ class SyncHTTPHandler(object):
                 if self.path != "/db":
                     self.send_error(404)
                     return
+                if self._reject_old_client():
+                    return
                 try:
                     data = read_database_bytes(db_path)
                 except Exception as e:
@@ -701,6 +764,7 @@ class SyncHTTPHandler(object):
                     self.send_error(500, "Internal server error")
                     return
                 self.send_response(200)
+                self.send_header(SYNC_PROTOCOL_HEADER, SYNC_PROTOCOL_VERSION)
                 self.send_header("Content-type", "application/x-sqlite3")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
@@ -711,6 +775,8 @@ class SyncHTTPHandler(object):
             def do_POST(self):
                 if not self.path.startswith("/sync"):
                     self.send_error(404)
+                    return
+                if self._reject_old_client():
                     return
 
                 try:
@@ -998,6 +1064,12 @@ def parse_server_address(address: str):
 
 
 def _http_error_message(e) -> str:
+    if e.code == 409:
+        try:
+            message = e.read().decode("utf-8", errors="replace").strip()
+        except Exception:
+            message = ""
+        return message or _("Обновите Cerastilo на ПК: на планшете включён второй учебный зал.")
     messages = {
         429: _(
             "Слишком много неверных кодов. Закройте окно синхронизации на планшете "
@@ -1073,15 +1145,21 @@ def download_database(address: str, code: str, timeout: float = 60.0) -> bytes:
     return _download_database(address, _client_context(code), timeout)
 
 
-def _download_database(address: str, context: ssl.SSLContext, timeout: float) -> bytes:
+def _download_database(
+    address: str, context: ssl.SSLContext, timeout: float, local_db_path: str = ""
+) -> bytes:
     import urllib.error
     import urllib.request
 
     host, port = parse_server_address(address)
-    request = urllib.request.Request(f"https://{host}:{port}/db")
+    request = urllib.request.Request(
+        f"https://{host}:{port}/db",
+        headers={SYNC_PROTOCOL_HEADER: SYNC_PROTOCOL_VERSION},
+    )
     try:
         with _open_url(request, timeout, context) as response:
             data = response.read(MAX_UPLOAD_BYTES + 1)
+            server_version = response.headers.get(SYNC_PROTOCOL_HEADER)
     except urllib.error.HTTPError as e:
         raise SyncClientError(_http_error_message(e)) from e
     except (urllib.error.URLError, OSError) as e:
@@ -1090,6 +1168,14 @@ def _download_database(address: str, context: ssl.SSLContext, timeout: float) ->
         raise SyncClientError(_("База слишком большая для синхронизации."))
     if not is_sqlite(data):
         raise SyncClientError(_("Планшет прислал не базу данных"))
+    # Старый планшет не знает залов: отправленная ему база показала бы копии
+    # второго зала как лишние пункты главного
+    if server_version != SYNC_PROTOCOL_VERSION and _server_requires_new_client(local_db_path):
+        raise SyncClientError(
+            _(
+                "На планшете старая версия Cerastilo, а на ПК включён второй учебный зал. Обновите программу на планшете."
+            )
+        )
     return data
 
 
@@ -1120,7 +1206,10 @@ def _upload_database(address: str, context: ssl.SSLContext, db_path: str, timeou
         f"https://{host}:{port}/sync",
         data=body,
         method="POST",
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        headers={
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+            SYNC_PROTOCOL_HEADER: SYNC_PROTOCOL_VERSION,
+        },
     )
     try:
         with _open_url(request, timeout, context) as response:
@@ -1139,7 +1228,7 @@ def sync_with_tablet(address: str, code: str, db_path: str, timeout: float = 60.
     объединён, а планшет базу не получил (повтор безопасен).
     """
     context = _client_context(code)
-    tablet_bytes = _download_database(address, context, timeout)
+    tablet_bytes = _download_database(address, context, timeout, db_path)
 
     backup_path = backup_database(db_path)
     fd, tmp_path = tempfile.mkstemp(suffix=".db")

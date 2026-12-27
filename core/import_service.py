@@ -143,6 +143,7 @@ class ImportService:
         with self.db.get_session() as session:
             existing = self._existing_start_dates(session)
             weeks_created = 0
+            created_weeks = []
             for monday in self._year_mondays(year):
                 if monday in existing:
                     continue
@@ -154,16 +155,22 @@ class ImportService:
                         f"{monday.day} {MONTHS_GEN[monday.month - 1]} – "
                         f"{week_end.day} {MONTHS_GEN[week_end.month - 1]}"
                     )
-                session.add(
-                    Week(
-                        week_title=week_title,
-                        start_date=monday,
-                        month=monday.month,
-                        year=year,
-                        workbook_source="manual",
-                    )
+                week = Week(
+                    week_title=week_title,
+                    start_date=monday,
+                    month=monday.month,
+                    year=year,
+                    workbook_source="manual",
                 )
+                session.add(week)
+                created_weeks.append(week)
                 weeks_created += 1
+            if created_weeks:
+                session.flush()
+                from core.second_hall import sync_week
+
+                for week in created_weeks:
+                    sync_week(session, week)
             session.commit()
 
         if weeks_created:
