@@ -853,8 +853,16 @@ class MonthBoardView(QWidget):
         dialog = ParticipantSelectDialog(
             self, self.facade, assignment_id=assignment_id, role=role, title=title
         )
-        if dialog.exec():
-            self.assign(row, col, dialog.get_selected_id(), role)
+        if not dialog.exec():
+            return
+        selected = dialog.get_selected_id()
+        if selected == "chairman_led":  # «Ведёт председатель» — участник не нужен
+            self._remember([assignment_id])
+            self.facade.set_chairman_led(assignment_id, True)
+            self.selected = (row, col)
+            self.refresh()
+            return
+        self.assign(row, col, selected, role)
 
     def _replace(self, row: int, col: int, role: str) -> None:
         """Замена отказавшегося: выбор нового и сразу письмо ему."""

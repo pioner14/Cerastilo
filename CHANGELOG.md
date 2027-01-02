@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.3.2] — 2027-01-02
+
+### Исправлено / Fixed
+
+- «👔 Ведёт председатель (участник не нужен)» теперь можно поставить и на планшете: коснитесь ячейки «Участник» и отметьте галочку в окне выбора. Так же — на доске месяца. Раньше пометка была только в меню по правому щелчку.
+- “👔 Led by the chairman (no participant needed)” now works on a tablet too: tap the “Participant” cell and tick the box in the selection window, also on the month board. Before, it was only in the right-click menu.
+
 ## [0.3.1] — 2027-01-02
 
 ### Исправлено / Fixed
@@ -165,7 +172,8 @@ First public release of Cerastilo, a "Life and Ministry" meeting scheduler for P
 - Data: Linux — `~/.local/share/cerastilo`, Windows — `%LOCALAPPDATA%\Cerastilo`.
 - License: source-available, see `LICENSE`.
 
-[Unreleased]: https://github.com/pioner14/Cerastilo/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/pioner14/Cerastilo/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/pioner14/Cerastilo/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/pioner14/Cerastilo/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/pioner14/Cerastilo/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/pioner14/Cerastilo/compare/v0.2.1...v0.2.2

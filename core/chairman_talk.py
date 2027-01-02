@@ -228,6 +228,15 @@ def counted_assignment(assignment_cls):
 CHAIRMAN_LED = "chairman_led"  # = AssignmentStatus.CHAIRMAN_LED
 
 
+def can_be_chairman_led(a) -> bool:
+    """Пункт можно отдать председателю: не председатель, не молитвы, не чтец."""
+    return (
+        str(a.get("section_position") or "") not in ("chairman", "prayer_open", "prayer_close")
+        and a.get("assignment_type") != "cbs_reader"
+        and a.get("status") != "disabled"
+    )
+
+
 def fill_chairman_led(assignments, name_key="participant_name", position_key="section_position"):
     """Пунктам «ведёт председатель» (без участника) подставить для показа и
     печати имя председателя недели (dict'ы из get_week_data / экспорта)."""

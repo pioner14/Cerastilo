@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QDialog, QMenu, QMessageBox
 
 from ui.schedule_widgets import ManualAssignmentDialog
 from ui.toast import ToastNotification
+from core.chairman_talk import can_be_chairman_led
 from core.i18n import _
 
 
@@ -79,11 +80,7 @@ class ScheduleTableEditMixin:
             return
         is_custom = assignment.get("assignment_type") == "custom"
         # Председатель, молитвы и чтец — всегда с участником
-        can_lead = (
-            str(assignment.get("section_position") or "")
-            not in ("chairman", "prayer_open", "prayer_close")
-            and assignment.get("assignment_type") != "cbs_reader"
-        )
+        can_lead = can_be_chairman_led(assignment)
         if not is_custom and not can_lead:
             return
 

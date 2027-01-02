@@ -1282,6 +1282,11 @@ class ScheduleView(
         )
         if dialog.exec():
             selected_id = dialog.get_selected_id()
+            if selected_id == "chairman_led":
+                self._record_undo_state()
+                self.facade.set_chairman_led(assignment_id, True)
+                self._load_week_editor(self.current_week_id)
+                return
             if not confirm_assignment(self, self.facade, assignment_id, selected_id, role):
                 return
             self._record_undo_state()

@@ -3,6 +3,7 @@
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QCheckBox,
     QAbstractItemView,
     QComboBox,
     QDialog,
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import (
     QTableWidget,
     QVBoxLayout,
 )
+from core.chairman_talk import CHAIRMAN_LED, can_be_chairman_led
 from ui.candidates import _hint_icon, by_rest, list_candidates
 from core.i18n import _
 
@@ -231,6 +233,10 @@ class ParticipantSelectDialog(QDialog):
         # Фильтры (пол, квалификация, напарник) и подсказки — ui/candidates.py;
         # порядок как на доске месяца: кто дольше не выступал (новые) — сверху
         self._candidates = by_rest(list_candidates(facade, assignment_id, role))
+        # «Ведёт председатель» — в этом же списке: на планшете правого щелчка нет
+        self._can_lead = bool(
+            role == "participant" and assignment and can_be_chairman_led(assignment)
+        )
         self._fill_combo("")
         layout.addWidget(self.combo)
         self.search.textChanged.connect(self._on_search)
@@ -241,6 +247,18 @@ class ParticipantSelectDialog(QDialog):
             index = self.combo.findData(current_id) if current_id else -1
             if index >= 0:
                 self.combo.setCurrentIndex(index)
+
+        # «Ведёт председатель» — галочкой в этом окне: на планшете правого щелчка нет
+        self.chairman_led = None
+        if self._can_lead:
+            self.chairman_led = QCheckBox(_("👔 Ведёт председатель (участник не нужен)"))
+            self.chairman_led.toggled.connect(
+                lambda on: (self.combo.setEnabled(not on), self.search.setEnabled(not on))
+            )
+            self.chairman_led.setChecked(
+                bool(assignment) and assignment.get("status") == CHAIRMAN_LED
+            )
+            layout.addWidget(self.chairman_led)
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
@@ -273,6 +291,8 @@ class ParticipantSelectDialog(QDialog):
             self.combo.setCurrentIndex(1)
 
     def get_selected_id(self):
+        if self.chairman_led is not None and self.chairman_led.isChecked():
+            return CHAIRMAN_LED
         return self.combo.currentData()
 
 
