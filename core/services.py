@@ -640,17 +640,39 @@ class ScheduleService:
         self.event_bus.emit(Event.ASSIGNMENT_CHANGED, week_id=week_id)
         return True
 
+    def set_chairman_led(self, assignment_id: int, led: bool) -> bool:
+        """Пометить пункт «ведёт председатель» (участник и напарник снимаются)
+        или вернуть его в пустые."""
+        from core.models import Assignment, AssignmentStatus
+
+        try:
+            with self.db.get_session() as session:
+                assignment = session.get(Assignment, assignment_id)
+                if not assignment or assignment.status == AssignmentStatus.DISABLED.value:
+                    return False
+                assignment.participant_id = None
+                assignment.assistant_id = None
+                assignment.status = (
+                    AssignmentStatus.CHAIRMAN_LED.value if led else AssignmentStatus.EMPTY.value
+                )
+                week_id = assignment.week_id
+                session.commit()
+        except Exception:
+            logger.exception("Failed to set chairman_led for assignment %s", assignment_id)
+            return False
+
+        self.event_bus.emit(Event.ASSIGNMENT_CHANGED, week_id=week_id)
+        return True
+
     @staticmethod
-    def _next_assignment_number(session, week_id: int, section: str) -> int:
+    def _next_assignment_number(session, week_id: int) -> int:
+        """Следующий хранимый номер по всей неделе (все разделы и залы):
+        максимум числового префикса assignment_number + 1."""
         rows = session.execute(
-            select(Assignment.assignment_number, Assignment.section).where(
-                Assignment.week_id == week_id
-            )
+            select(Assignment.assignment_number).where(Assignment.week_id == week_id)
         ).all()
         numeric_numbers = []
-        for number, assignment_section in rows:
-            if assignment_section != section:
-                continue
+        for (number,) in rows:
             digits = ""
             for character in str(number or ""):
                 if not character.isdigit():
@@ -680,7 +702,7 @@ class ScheduleService:
                 if not session.get(Week, week_id):
                     return None
 
-                next_number = self._next_assignment_number(session, week_id, section)
+                next_number = self._next_assignment_number(session, week_id)
                 existing = (
                     session.execute(select(Assignment).where(Assignment.week_id == week_id))
                     .scalars()
@@ -798,11 +820,7 @@ class ScheduleService:
                 source = session.get(Assignment, assignment_id)
                 if not source or source.assignment_type != "custom":
                     return None
-                next_number = self._next_assignment_number(
-                    session,
-                    source.week_id,
-                    source.section,
-                )
+                next_number = self._next_assignment_number(session, source.week_id)
                 duplicate = Assignment(
                     week_id=source.week_id,
                     assignment_text=source.assignment_text,

@@ -167,7 +167,10 @@ class AutoAssignmentService:
                 select(Assignment).where(
                     and_(
                         Assignment.week_id == week_id,
-                        Assignment.status != AssignmentStatus.DISABLED.value,
+                        # «ведёт председатель» — участник не нужен, не заполняем
+                        Assignment.status.notin_(
+                            [AssignmentStatus.DISABLED.value, AssignmentStatus.CHAIRMAN_LED.value]
+                        ),
                     )
                 )
             )

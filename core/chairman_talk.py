@@ -223,3 +223,25 @@ def counted_assignment(assignment_cls):
             assignment_cls.assignment_type.notin_(list(ROLE_TALKS)),
         ),
     )
+
+
+CHAIRMAN_LED = "chairman_led"  # = AssignmentStatus.CHAIRMAN_LED
+
+
+def fill_chairman_led(assignments, name_key="participant_name", position_key="section_position"):
+    """Пунктам «ведёт председатель» (без участника) подставить для показа и
+    печати имя председателя недели (dict'ы из get_week_data / экспорта)."""
+    from core.i18n import _
+
+    chairman = next(
+        (
+            a.get(name_key)
+            for a in assignments
+            if str(a.get(position_key) or "") == "chairman" and (a.get("hall") or 1) != 2
+        ),
+        None,
+    )
+    for a in assignments:
+        if a.get("status") == CHAIRMAN_LED and not a.get(name_key):
+            a[name_key] = chairman or _("Председатель")
+    return assignments

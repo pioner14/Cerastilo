@@ -37,6 +37,9 @@ class AssignmentStatus(str, Enum):
     UNASSIGNED = "unassigned"
     DISABLED = "disabled"
     EMPTY = "empty"
+    # Пункт ведёт председатель (например, вместо «Местных потребностей» — видео):
+    # участник не нужен, пункт не пустой
+    CHAIRMAN_LED = "chairman_led"
 
     @classmethod
     def from_string(cls, value: str) -> "AssignmentStatus":

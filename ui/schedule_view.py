@@ -29,6 +29,7 @@ from core.events import Event
 from core.week_layout import (
     apply_circuit_overseer_week,
     assignment_label,
+    display_numbers,
     order_week_assignments,
     parse_meeting_start,
     start_minutes,
@@ -705,7 +706,7 @@ class ScheduleView(
             for assignment in assignments
             if assignment.get("participant_id")
             or assignment.get("assistant_id")
-            or assignment.get("status") == "assigned"
+            or assignment.get("status") in ("assigned", "chairman_led")
         )
 
     def _build_week_header(self, week, assignments, is_co_week):
@@ -991,6 +992,15 @@ class ScheduleView(
     def _populate_assignment_table(self, rows, classifier):
         row_assignments = [assignment for _, _, assignment in rows]
         main_assignments, aux_assignments = split_halls(row_assignments)
+        # Показанные номера главного зала: сквозная нумерация в порядке строк
+        shown_numbers = display_numbers(main_assignments)
+        shown_by_raw_number = {}
+        for assignment in main_assignments:
+            raw = str(assignment.get("assignment_number") or "")
+            if raw:
+                shown_by_raw_number[raw] = shown_numbers.get(
+                    assignment.get("id", id(assignment)), ""
+                )
         start_minutes_by_assignment = {
             assignment.get("id", id(assignment)): start
             for assignment, start in zip(
@@ -1065,12 +1075,17 @@ class ScheduleView(
             assignment_key = assignment.get("id", id(assignment))
             in_second_hall = hall_of(assignment) == 2
             raw_number = str(assignment.get("assignment_number") or "")
-            # У копии зала 2 в колонке «№» — номер оригинала («3-2» → «3»)
-            shown_number = original_number(raw_number) if in_second_hall else raw_number
+            # У копии зала 2 — показанный номер её оригинала («3-2» → пункт «3»)
+            if in_second_hall:
+                shown_number = shown_by_raw_number.get(original_number(raw_number), "")
+                strip_number = original_number(raw_number)
+            else:
+                shown_number = shown_numbers.get(assignment_key, "")
+                strip_number = raw_number
             # служебные ключи вроде «chairman» или «prayer_open» номером не являются
             number = shown_number if shown_number.isdigit() else ""
             label = assignment_label(assignment.get("assignment_text") or tr("Назначение"))
-            text = classifier.strip_leading_number(label, shown_number)
+            text = classifier.strip_leading_number(label, strip_number)
 
             section_item = QTableWidgetItem(section)
             section_item.setForeground(QColor(section_palette.get(color, color)))
@@ -1120,9 +1135,12 @@ class ScheduleView(
                 duration_spin.deleteLater()
                 table.setItem(row_number, 4, QTableWidgetItem(""))
 
+            participant_name = assignment.get("participant_name")
+            if assignment.get("status") == "chairman_led":
+                participant_name = f"👔 {participant_name}"
             participant_cell = self._create_cell(
                 assignment_id,
-                assignment.get("participant_name"),
+                participant_name,
                 assignment.get("participant_id"),
             )
             table.setCellWidget(row_number, 5, participant_cell)

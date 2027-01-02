@@ -297,7 +297,7 @@ def build_week_layout(week_data: dict) -> dict:
     is_co = event == "circuit_overseer"
     for item in sorted(
         [a for a in asses if a["section"] in ("living", "cbs") and a["type"] != "cbs_reader"],
-        key=lambda x: str(x["position"]),
+        key=lambda x: (x["section"] == "cbs", str(x["position"])),
     ):
         if is_co and item["type"] == "cbs":
             row(t, _("Служебная речь РС (30 мин.)"), _("Районный старейшина"))

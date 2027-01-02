@@ -171,6 +171,7 @@ EN = {
     "Добавить пункт в расписание": "Add part to schedule",
     "Другие форматы экспорта": "Other export formats",
     "Дублировать": "Duplicate",
+    "👔 Ведёт председатель (участник не нужен)": "👔 Led by the chairman (no participant needed)",
     "Духовные жемчужины": "Spiritual Gems",
     "Духовные жемчужины (10 мин.)": "Spiritual Gems (10 min)",
     "Духовный статус:": "Spiritual status:",

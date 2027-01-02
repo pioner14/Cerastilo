@@ -108,6 +108,26 @@ def order_week_assignments(assignments: List[Dict], classifier=None) -> List[Tup
     return [item for item in ordered if _position(item[1]) != "prayer_close"] + closing
 
 
+def display_numbers(ordered: List[Dict]) -> Dict:
+    """Показанные номера пунктов главного зала в порядке показа.
+
+    Нумерация сквозная (от номера первого пункта) для пунктов с числовым хранимым
+    assignment_number; служебные пункты (chairman, prayer_open, чтец
+    «8_reader», custom без цифр) номера не получают.
+    Ключ — a.get("id", id(a)).
+    """
+    numbers: Dict = {}
+    counter = None
+    for a in ordered:
+        raw = str(a.get("assignment_number"))
+        if not raw.isdigit():
+            continue
+        # Отсчёт — от номера первого пункта: без добавленных пунктов номера как в тетради
+        counter = int(raw) if counter is None else counter + 1
+        numbers[a.get("id", id(a))] = str(counter)
+    return numbers
+
+
 def parse_meeting_start(value) -> int:
     """'19:00' / '19.00' → минуты от полуночи; при ошибке — 19:00."""
     try:

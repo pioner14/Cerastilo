@@ -14,8 +14,11 @@ from typing import List, Dict, Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from core.assignment_classifier import AssignmentClassifier
+from core.chairman_talk import fill_chairman_led
 from core.models import Week, Assignment, Participant, Setting
-from core.week_layout import assignment_label
+from core.second_hall import original_number
+from core.week_layout import assignment_label, display_numbers
 
 logger = logging.getLogger(__name__)
 
@@ -74,12 +77,10 @@ class DataFetcher:
                 text = a.assignment_text or ""
                 number = a.assignment_number
                 label = assignment_label(text)
-
-                # Если номер есть, добавляем его к тексту
-                if number and not text.startswith(f"{number}."):
-                    display_text = f"{number}. {label}"
-                else:
-                    display_text = label
+                # Убираем уже стоящий префикс хранимого номера; показанный
+                # номер добавим ниже, когда соберём всю неделю
+                if number:
+                    label = AssignmentClassifier.strip_leading_number(label, str(number))
 
                 assignments.append(
                     {
@@ -87,10 +88,11 @@ class DataFetcher:
                         "type": a.assignment_type,
                         "section": a.section,
                         "position": a.section_position,
-                        "text": display_text,
+                        "text": label,
                         "raw_text": text,
                         "discussion_marker": a.discussion_marker,
                         "participant": p_name,
+                        "status": a.status,
                         "assistant": ast_name,
                         "assignment_number": number,
                         "duration": a.duration
@@ -98,6 +100,36 @@ class DataFetcher:
                         "hall": a.hall if a.hall is not None else 1,
                     }
                 )
+
+            # «Ведёт председатель» — в печати имя председателя недели
+            fill_chairman_led(assignments, name_key="participant", position_key="position")
+
+            # Показанные номера главного зала в порядке печати:
+            # treasures, ministry, living+cbs (living раньше cbs)
+            main_assignments = [a for a in assignments if a.get("hall") != 2]
+            section_rank = {"treasures": 0, "ministry": 1, "living": 2, "cbs": 2}
+
+            def print_key(a):
+                section = a.get("section")
+                rank = section_rank.get(section, 3)
+                if section in ("living", "cbs"):
+                    return (rank, section == "cbs", str(a.get("position") or ""))
+                return (rank, False, str(a.get("position") or ""))
+
+            shown_numbers = display_numbers(sorted(main_assignments, key=print_key))
+            shown_by_raw_number = {}
+            for a in main_assignments:
+                raw = str(a.get("assignment_number") or "")
+                if raw:
+                    shown_by_raw_number[raw] = shown_numbers.get(a.get("id", id(a)))
+            for a in assignments:
+                if a.get("hall") == 2:
+                    # Копия второго зала показывает номер своего оригинала
+                    shown = shown_by_raw_number.get(original_number(a.get("assignment_number")))
+                else:
+                    shown = shown_numbers.get(a.get("id", id(a)))
+                if shown:
+                    a["text"] = f"{shown}. {a['text']}"
 
             # Длительность из текста старых записей имеет приоритет.
             for a in assignments:

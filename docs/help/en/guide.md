@@ -620,6 +620,10 @@ Delete a part
 
 Availability. The “Edit”, “Duplicate”, and “Delete” actions and the F2/Delete and Enter/Return editing shortcuts apply to extra parts only.
 
+Part numbers in the “№” column and in print run in order: a part added to “Living” gets the next number and the Congregation Bible Study moves down.
+
+“👔 Led by the chairman (no participant needed)”. Sometimes the chairman handles a part, for example when a Governing Body update is shown instead of “Local Needs”. Right-click the part's row and tick this menu item. The participant is removed, the chairman's name appears in the cell and in print, and “Today”, the month board and the “Assigned N of M” counter no longer treat the part as empty. Auto-assign leaves it alone. To undo, untick it or simply assign a participant.
+
 All changes to extra parts are recorded in the undo history (section 6.7).
 
 ### 6.5. Month board (drag-and-drop assignments and schedule checks)

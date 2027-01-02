@@ -209,6 +209,10 @@ class WeekRepository(BaseRepository[Week]):
                     }
                 )
 
+            from core.chairman_talk import fill_chairman_led
+
+            fill_chairman_led(assignments)
+
             from core.second_hall import week_active
 
             return {

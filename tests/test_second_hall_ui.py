@@ -115,8 +115,10 @@ def test_fetcher_export_includes_second_hall(hall_db):
         weeks = DataFetcher().fetch_weeks(session, [week_id])
 
     assert len(weeks) == 1
-    numbers = {a["text"]: a["hall"] for a in weeks[0]["assignments"]}
-    assert numbers == {"3. Чтение Библии": 1, "3-2. Чтение Библии": 2}
+    # Копия зала 2 показывает номер своего оригинала (он сдвигается вместе
+    # с оригиналом, если выше добавлен внеочередной пункт)
+    numbers = sorted((a["text"], a["hall"]) for a in weeks[0]["assignments"])
+    assert numbers == [("3. Чтение Библии", 1), ("3. Чтение Библии", 2)]
 
 
 # --- Доска месяца ---------------------------------------------------------

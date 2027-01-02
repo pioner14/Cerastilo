@@ -133,7 +133,7 @@ class FullModernTableBuilder(BaseTableBuilder):
         self._add_section_row(table, _("ХРИСТИАНСКАЯ ЖИЗНЬ"))
         living = sorted(
             [a for a in asses if a["section"] in ("living", "cbs") and a["type"] != "cbs_reader"],
-            key=lambda x: str(x["position"]),
+            key=lambda x: (x["section"] == "cbs", str(x["position"])),
         )
         cbs_reader = self._get_assignment_by_type(asses, "cbs_reader")
 

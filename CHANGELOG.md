@@ -7,6 +7,23 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+## [0.3.1] — 2027-01-02
+
+### Исправлено / Fixed
+
+- Внеочередной пункт, добавленный в расписание, больше не повторяет номер соседнего раздела: номера в таблице и на бланке идут по порядку (добавленный в «Жизнь» пункт — 8, «Изучение Библии» — 9). На бланке такой пункт теперь стоит на своём месте, а не после Изучения Библии.
+- An extra part added to the schedule no longer repeats another part's number: numbers in the table and on the sheet run in order (a part added to “Living” becomes 8, the Congregation Bible Study 9). On the sheet it now stays in its place instead of after the Bible Study.
+
+### Добавлено / Added
+
+- «👔 Ведёт председатель (участник не нужен)» в меню строки пункта (правый щелчок). Например, когда вместо «Местных потребностей» смотрят обращение Руководящего совета. В ячейке и на бланке — имя председателя; «Сегодня», доска месяца и «Назначено N из M» не считают пункт пустым, «Авто» его не заполняет.
+- “👔 Led by the chairman (no participant needed)” in a part's row menu (right-click), for example when a Governing Body update replaces “Local Needs”. The chairman's name appears in the cell and on the sheet; “Today”, the month board and “Assigned N of M” no longer count the part as empty, and auto-assign leaves it alone.
+
+### Важно / Important
+
+- Пометку «Ведёт председатель» видит только версия 0.3.1: на ПК и планшете стоит обновить обе программы.
+- Only version 0.3.1 understands the “Led by the chairman” mark: update both the PC and the tablet.
+
 ## [0.3.0] — 2026-12-27
 
 ### Добавлено / Added
@@ -148,7 +165,10 @@ First public release of Cerastilo, a "Life and Ministry" meeting scheduler for P
 - Data: Linux — `~/.local/share/cerastilo`, Windows — `%LOCALAPPDATA%\Cerastilo`.
 - License: source-available, see `LICENSE`.
 
-[Unreleased]: https://github.com/pioner14/Cerastilo/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/pioner14/Cerastilo/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/pioner14/Cerastilo/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/pioner14/Cerastilo/compare/v0.2.2...v0.3.0
+[0.2.2]: https://github.com/pioner14/Cerastilo/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/pioner14/Cerastilo/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/pioner14/Cerastilo/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/pioner14/Cerastilo/compare/v0.1.0...v0.1.1

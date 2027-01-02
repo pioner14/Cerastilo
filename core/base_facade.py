@@ -151,6 +151,10 @@ class BaseApplicationFacade(ABC):
         """Update the duration of an assignment in minutes."""
         return self.schedule.update_assignment_duration(assignment_id, duration)
 
+    def set_chairman_led(self, assignment_id: int, led: bool) -> bool:
+        """«Ведёт председатель»: участник пункта не нужен (led=False — снять)."""
+        return self.schedule.set_chairman_led(assignment_id, led)
+
     def update_manual_assignment(
         self,
         assignment_id: int,

@@ -1,2 +1,2 @@
 # При релизе менять вместе с версией в pyproject.toml.
-APP_VERSION = "0.3.0"
+APP_VERSION = "0.3.1"

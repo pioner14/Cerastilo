@@ -75,14 +75,31 @@ class ScheduleTableEditMixin:
         section_item = self.assignment_table.item(row, 0)
         assignment_id = section_item.data(Qt.ItemDataRole.UserRole) if section_item else None
         assignment = self._table_assignments.get(assignment_id)
-        if not assignment or assignment.get("assignment_type") != "custom":
+        if not assignment:
+            return
+        is_custom = assignment.get("assignment_type") == "custom"
+        # Председатель, молитвы и чтец — всегда с участником
+        can_lead = (
+            str(assignment.get("section_position") or "")
+            not in ("chairman", "prayer_open", "prayer_close")
+            and assignment.get("assignment_type") != "cbs_reader"
+        )
+        if not is_custom and not can_lead:
             return
 
         menu = QMenu(self.assignment_table)
-        edit_action = menu.addAction(_("Изменить"))
-        duplicate_action = menu.addAction(_("Дублировать"))
-        menu.addSeparator()
-        delete_action = menu.addAction(_("Удалить"))
+        edit_action = duplicate_action = delete_action = chairman_action = None
+        if can_lead:
+            chairman_action = menu.addAction(_("👔 Ведёт председатель (участник не нужен)"))
+            chairman_action.setCheckable(True)
+            chairman_action.setChecked(assignment.get("status") == "chairman_led")
+        if is_custom:
+            if chairman_action:
+                menu.addSeparator()
+            edit_action = menu.addAction(_("Изменить"))
+            duplicate_action = menu.addAction(_("Дублировать"))
+            menu.addSeparator()
+            delete_action = menu.addAction(_("Удалить"))
         menu.triggered.connect(
             lambda action: self._handle_table_context_action(
                 action,
@@ -90,15 +107,26 @@ class ScheduleTableEditMixin:
                 edit_action,
                 duplicate_action,
                 delete_action,
+                chairman_action,
             )
         )
         menu.popup(self.assignment_table.viewport().mapToGlobal(position))
 
     def _handle_table_context_action(
-        self, action, assignment_id, edit_action, duplicate_action, delete_action
+        self,
+        action,
+        assignment_id,
+        edit_action,
+        duplicate_action,
+        delete_action,
+        chairman_action=None,
     ):
         try:
-            if action == edit_action:
+            if chairman_action is not None and action == chairman_action:
+                self._record_undo_state()
+                if self.facade.set_chairman_led(assignment_id, action.isChecked()):
+                    self._load_week_editor(self.current_week_id)
+            elif action == edit_action:
                 self._on_edit_manual_item(assignment_id)
             elif action == duplicate_action:
                 self._on_duplicate_manual_item(assignment_id)
